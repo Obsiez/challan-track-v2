@@ -3,6 +3,48 @@
 const BIOMETRIC_ENABLED_KEY = 'challantrack_biometric_enabled';
 const BIOMETRIC_CRED_ID_KEY = 'challantrack_biometric_cred_id';
 const BIOMETRIC_SESSION_UNLOCKED_KEY = 'challantrack_biometric_unlocked';
+const BIOMETRIC_USER_HINT_KEY = 'challantrack_biometric_user_hint';
+
+export interface BiometricUserHint {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+}
+
+export function getCachedBiometricUserHint(): BiometricUserHint | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(BIOMETRIC_USER_HINT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.uid === 'string' && parsed.uid.length > 0) {
+      return {
+        uid: parsed.uid,
+        email: typeof parsed.email === 'string' ? parsed.email : null,
+        displayName: typeof parsed.displayName === 'string' ? parsed.displayName : null,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+export function setCachedBiometricUserHint(hint: BiometricUserHint | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!hint || !hint.uid) {
+      localStorage.removeItem(BIOMETRIC_USER_HINT_KEY);
+      return;
+    }
+    localStorage.setItem(
+      BIOMETRIC_USER_HINT_KEY,
+      JSON.stringify({
+        uid: hint.uid,
+        email: hint.email || null,
+        displayName: hint.displayName || null,
+      })
+    );
+  } catch {}
+}
 
 function bufferToBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);

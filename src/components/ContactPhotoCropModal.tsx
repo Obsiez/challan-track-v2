@@ -4,7 +4,7 @@ import ModalPortal from './ModalPortal';
 import LoadingSpinner from './LoadingSpinner';
 import { Language } from '../lib/translations';
 import { triggerHaptic } from '../lib/haptics';
-import { optimizeCustomerPhoto, OptimizedPhotoResult } from '../lib/imageOptimizer';
+import { optimizeCustomerPhoto, OptimizedPhotoResult, prepareImageFileForBrowser } from '../lib/imageOptimizer';
 
 interface ContactPhotoCropModalProps {
   file: File;
@@ -27,6 +27,8 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
   const isBn = lang === 'bn';
   const stageRef = useRef<HTMLDivElement>(null);
 
+  const [preparedFile, setPreparedFile] = useState<File | null>(null);
+  const [preparing, setPreparing] = useState<boolean>(true);
   const [objectUrl, setObjectUrl] = useState<string>('');
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [stageSize, setStageSize] = useState<number>(280);
@@ -52,15 +54,40 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
   const ignoringSelfPopRef = useRef(false);
   const onCancelRef = useRef(onCancel);
   onCancelRef.current = onCancel;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
   const savingRef = useRef(saving);
   savingRef.current = saving;
 
-  // Create & revoke object URL safely
+  // Normalize HEIC/exotic image formats into a browser-decodable File, then create & revoke object URL safely
   useEffect(() => {
-    const url = URL.createObjectURL(file);
-    setObjectUrl(url);
+    let cancelled = false;
+    let createdUrl = '';
+
+    setPreparing(true);
+    setPreparedFile(null);
+    setNaturalSize(null);
+    setObjectUrl('');
+
+    prepareImageFileForBrowser(file)
+      .then((normalized) => {
+        if (cancelled) return;
+        createdUrl = URL.createObjectURL(normalized);
+        setPreparedFile(normalized);
+        setObjectUrl(createdUrl);
+        setPreparing(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPreparing(false);
+        onErrorRef.current?.(err);
+      });
+
     return () => {
-      URL.revokeObjectURL(url);
+      cancelled = true;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
     };
   }, [file]);
 
@@ -236,7 +263,7 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
   };
 
   const handleConfirm = async () => {
-    if (!naturalSize || saving) return;
+    if (!naturalSize || !preparedFile || saving) return;
     setSaving(true);
     try {
       const baseScale = stageSize / Math.min(naturalSize.w, naturalSize.h);
@@ -250,7 +277,7 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
       const sx = -imgLeft / totalScale;
       const sy = -imgTop / totalScale;
 
-      const optimized = await optimizeCustomerPhoto(file, { sx, sy, sSize });
+      const optimized = await optimizeCustomerPhoto(preparedFile, { sx, sy, sSize });
       triggerHaptic('single');
       popCropHistory();
       onConfirm(optimized);
@@ -294,7 +321,7 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
 
           <button
             type="button"
-            disabled={!naturalSize || saving}
+            disabled={!naturalSize || preparing || saving}
             onClick={handleConfirm}
             className="h-9 px-4 rounded-full bg-white hover:bg-slate-100 text-slate-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50 shadow-sm touch-press"
           >
@@ -320,6 +347,15 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
             onWheel={handleWheel}
             className="relative w-[min(76vw,304px)] h-[min(76vw,304px)] rounded-3xl overflow-hidden bg-zinc-950 touch-none cursor-grab active:cursor-grabbing ring-1 ring-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.75)]"
           >
+            {preparing && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 text-white/80">
+                <LoadingSpinner size="sm" />
+                <span className="text-xs font-medium">
+                  {isBn ? 'ছবি প্রস্তুত হচ্ছে...' : 'Preparing photo...'}
+                </span>
+              </div>
+            )}
+
             {objectUrl && (
               <img
                 src={objectUrl}
@@ -333,6 +369,10 @@ export const ContactPhotoCropModal: React.FC<ContactPhotoCropModalProps> = ({
                   });
                   setZoom(1);
                   setPan({ x: 0, y: 0 });
+                }}
+                onError={() => {
+                  popCropHistory();
+                  onErrorRef.current?.(new Error('INVALID_IMAGE'));
                 }}
                 style={{
                   position: 'absolute',

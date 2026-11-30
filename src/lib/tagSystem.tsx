@@ -78,6 +78,7 @@ import {
 } from 'lucide-react';
 import { Language } from './translations';
 import { Transaction, CustomTagDefinition, UserTagConfig } from '../types';
+import { prepareImageFileForBrowser } from './imageOptimizer';
 
 export interface TagMeta {
   id: string;
@@ -717,17 +718,8 @@ async function loadImageSourceFromFile(file: File): Promise<{
 }
 
 export async function optimizeTagLogoImage(file: File): Promise<OptimizedTagLogoResult> {
-  if (!file || !file.type || !file.type.startsWith('image/')) {
-    throw new Error('UNSUPPORTED_TYPE');
-  }
-  if (file.size <= 0) {
-    throw new Error('INVALID_IMAGE');
-  }
-  if (file.size > MAX_RAW_TAG_IMAGE_BYTES) {
-    throw new Error('FILE_TOO_LARGE');
-  }
-
-  const loaded = await loadImageSourceFromFile(file);
+  const preparedFile = await prepareImageFileForBrowser(file, MAX_RAW_TAG_IMAGE_BYTES);
+  const loaded = await loadImageSourceFromFile(preparedFile);
   const canvas = document.createElement('canvas');
   try {
     const srcW = Math.max(1, loaded.width);

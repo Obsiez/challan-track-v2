@@ -15,6 +15,112 @@ const MAX_RAW_PHOTO_BYTES = 12 * 1024 * 1024; // 12 MB
 const TARGET_DATAURL_CHARS = 14000; // ~10.5 KB binary payload
 const HARD_MAX_DATAURL_CHARS = 24000; // ~18 KB absolute ceiling
 
+const IMAGE_EXTENSION_RE = /\.(png|jpe?g|webp|gif|bmp|avif|svg|heic|heif|jfif|tiff?|ico)$/i;
+const HEIC_EXTENSION_RE = /\.(heic|heif)$/i;
+const HEIC_MIME_RE = /^image\/(heic|heif)(-sequence)?$/i;
+
+export function isSupportedImageFile(file?: File | null): boolean {
+  if (!file) return false;
+  if (file.type && file.type.startsWith('image/')) return true;
+  if (file.name && IMAGE_EXTENSION_RE.test(file.name)) return true;
+  // Some mobile/desktop pickers omit both MIME type and extension; allow downstream magic-byte check when type is empty
+  return !file.type;
+}
+
+function isLikelyHeicFile(file: File): boolean {
+  if (file.type && HEIC_MIME_RE.test(file.type.trim())) return true;
+  if (file.name && HEIC_EXTENSION_RE.test(file.name.trim())) return true;
+  return false;
+}
+
+async function convertHeicToJpegFile(file: File): Promise<File> {
+  const { heicTo } = await import('heic-to');
+  const jpegBlob = await heicTo({
+    blob: file,
+    type: 'image/jpeg',
+    quality: 0.92,
+  });
+  const baseName = (file.name || 'photo').replace(/\.[^.]+$/, '') || 'photo';
+  return new File([jpegBlob], `${baseName}.jpg`, {
+    type: 'image/jpeg',
+    lastModified: file.lastModified || Date.now(),
+  });
+}
+
+async function canBrowserDecodeImage(file: Blob): Promise<boolean> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(file);
+      bmp.close();
+      return true;
+    } catch {
+      // Fallback to HTMLImageElement check
+    }
+  }
+  if (typeof Image === 'undefined') return false;
+  return await new Promise<boolean>((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve((img.naturalWidth || img.width) > 0);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(false);
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * Normalizes HEIC/HEIF (and other image files whose MIME type may be missing)
+ * into a browser-decodable File so cropper previews and canvas exports work seamlessly.
+ */
+export async function prepareImageFileForBrowser(
+  file: File,
+  maxBytes: number = MAX_RAW_PHOTO_BYTES
+): Promise<File> {
+  if (!isSupportedImageFile(file)) {
+    throw new Error('UNSUPPORTED_TYPE');
+  }
+  if (file.size <= 0) {
+    throw new Error('INVALID_IMAGE');
+  }
+  if (file.size > maxBytes) {
+    throw new Error('FILE_TOO_LARGE');
+  }
+
+  if (isLikelyHeicFile(file)) {
+    try {
+      return await convertHeicToJpegFile(file);
+    } catch {
+      // If browser supports HEIC natively (e.g. Safari), allow native decode if possible
+      if (await canBrowserDecodeImage(file)) {
+        return file;
+      }
+      throw new Error('INVALID_IMAGE');
+    }
+  }
+
+  // Fast path: standard formats (PNG, JPG, WebP, AVIF, GIF, etc.) decode natively without loading heic-to
+  if (await canBrowserDecodeImage(file)) {
+    return file;
+  }
+
+  // Fallback: check magic bytes in case a HEIC file was renamed or lacks a MIME type
+  try {
+    const { isHeic } = await import('heic-to');
+    if (await isHeic(file)) {
+      return await convertHeicToJpegFile(file);
+    }
+  } catch {
+    // Ignore and throw unsupported/invalid error below
+  }
+
+  throw new Error(file.type && !file.type.startsWith('image/') ? 'UNSUPPORTED_TYPE' : 'INVALID_IMAGE');
+}
+
 export function isSafeCustomerPhotoDataUrl(val: unknown): val is string {
   if (typeof val !== 'string') return false;
   if (val.length === 0 || val.length > 26000) return false;
@@ -72,17 +178,8 @@ export async function optimizeCustomerPhoto(
   file: File,
   cropRect?: PhotoCropRect
 ): Promise<OptimizedPhotoResult> {
-  if (!file || !file.type || !file.type.startsWith('image/')) {
-    throw new Error('UNSUPPORTED_TYPE');
-  }
-  if (file.size <= 0) {
-    throw new Error('INVALID_IMAGE');
-  }
-  if (file.size > MAX_RAW_PHOTO_BYTES) {
-    throw new Error('FILE_TOO_LARGE');
-  }
-
-  const loaded = await loadImageForAvatar(file);
+  const preparedFile = await prepareImageFileForBrowser(file, MAX_RAW_PHOTO_BYTES);
+  const loaded = await loadImageForAvatar(preparedFile);
   const canvas = document.createElement('canvas');
 
   try {

@@ -405,7 +405,11 @@ const Dashboard = React.memo(function Dashboard({
           0. CARDLESS GREET, WEATHER & UPCOMING REMINDERS STAGE (Scroll-to-Shrink)
           ========================================================================= */}
       <ScrollParallaxStage rangePx={190}>
-        <section className="dash-anim-fade relative pt-1 sm:pt-2 pb-[14px] border-b border-slate-900/[0.08] dark:border-white/[0.08] space-y-4">
+        <section
+          className={`dash-anim-fade relative pt-1 sm:pt-2 ${
+            showDashboardReminders && upcomingReminders.length === 0 ? 'pb-[13px]' : 'pb-[14px]'
+          } border-b border-slate-900/[0.08] dark:border-white/[0.08] space-y-4`}
+        >
           <div className="flex items-start sm:items-end justify-between gap-4">
             {/* Left: Greeting + User Name */}
             <div className="min-w-0 space-y-0.5">

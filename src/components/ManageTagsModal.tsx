@@ -928,7 +928,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                      accept="image/*,.heic,.heif"
                       onChange={handleSelectLogoFile}
                       className="hidden"
                     />
@@ -1284,12 +1284,22 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
                           ? '১×১ তালিকায় দেখান'
                           : 'Switch to 1x1 list'
                       }
-                      className="w-9 h-9 sm:w-7 sm:h-7 -mr-1.5 sm:mr-0 flex items-center justify-center bg-transparent text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer transition-colors touch-press"
+                      className="h-7 px-2.5 rounded-full surface-subcard border flex items-center justify-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] cursor-pointer transition-colors touch-press shrink-0"
                     >
                       {isSingleColDefaults ? (
-                        <Grid2x2 className="w-4.5 h-4.5 sm:w-4 sm:h-4 stroke-[1.65]" />
+                        <>
+                          <Grid2x2 className="w-3.5 h-3.5 stroke-[1.75]" />
+                          <span className="text-[11px] font-mono font-semibold leading-none tabular-nums">
+                            {isBn ? '২×১' : '2x1'}
+                          </span>
+                        </>
                       ) : (
-                        <Grid3x3 className="w-4.5 h-4.5 sm:w-4 sm:h-4 stroke-[1.65]" />
+                        <>
+                          <Grid3x3 className="w-3.5 h-3.5 stroke-[1.75]" />
+                          <span className="text-[11px] font-mono font-semibold leading-none tabular-nums">
+                            {isBn ? '১×১' : '1x1'}
+                          </span>
+                        </>
                       )}
                     </button>
                   </div>

@@ -577,7 +577,7 @@ html[data-bg-texture="none"] .app-ambient-grid::before {
 }
 
 .glass-dropdown {
-  background-color: rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.82);
+  background-color: rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.86);
   -webkit-backdrop-filter: blur(32px) saturate(200%);
   backdrop-filter: blur(32px) saturate(200%);
   transform: translate3d(0, 0, 0);
@@ -589,10 +589,10 @@ html[data-bg-texture="none"] .app-ambient-grid::before {
 }
 
 .dark .glass-dropdown {
-  background-color: rgba(var(--theme-bg-surface-rgb, 18, 18, 21), 0.72);
+  background-color: rgba(var(--theme-bg-surface-rgb, 18, 18, 21), 0.78);
   box-shadow:
-    0 26px 56px -10px rgba(0, 0, 0, 0.8),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    0 26px 56px -10px rgba(0, 0, 0, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 @layer components {
@@ -783,6 +783,40 @@ select:focus {
   border-color: var(--accent-color, #059669) !important;
   outline: none !important;
   box-shadow: 0 0 0 3px var(--accent-subtle, rgba(5, 150, 105, 0.14)) !important;
+}
+
+/* Clients search pill: matches surface-glass-interactive 1px 3D look, neutral hover & bolder neutral focus */
+input[type="text"].clients-search-input {
+  border-width: 1px;
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+.dark input[type="text"].clients-search-input {
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+input[type="text"].clients-search-input:hover {
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+.dark input[type="text"].clients-search-input:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+input[type="text"].clients-search-input:focus {
+  border-color: rgba(15, 23, 42, 0.42) !important;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.18),
+    0 18px 36px -14px rgba(15, 23, 42, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+}
+
+.dark input[type="text"].clients-search-input:focus {
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.20),
+    0 22px 42px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.17) !important;
 }
 
 /* Tactile spring tap feedback */

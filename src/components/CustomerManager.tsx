@@ -31,7 +31,7 @@ import { StaggerReveal, SpotlightCard, ScrollParallaxStage, ClientCardStage } fr
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
 import LoadingSpinner from './LoadingSpinner';
 import { TagIcon, TagPickerBar, getTagDefaultDescription, getTagMeta, isTagDisabled, useTagConfig, EXPENSE_TAGS, PAYMENT_TAGS, useHorizontalDragWheelScroll } from '../lib/tagSystem';
-import { OptimizedPhotoResult } from '../lib/imageOptimizer';
+import { OptimizedPhotoResult, isSupportedImageFile } from '../lib/imageOptimizer';
 import ContactPhotoCropModal from './ContactPhotoCropModal';
 
 const WhatsAppIcon = () => (
@@ -135,7 +135,7 @@ const AppleContactPhotoPicker = ({
 			<input
 				ref={inputRef}
 				type="file"
-				accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+				accept="image/*,.heic,.heif"
 				onChange={onFileChange}
 				className="hidden"
 			/>
@@ -767,9 +767,14 @@ const CustomerManager = React.memo(function CustomerManager({
    e.target.value = '';
    if (!file) return;
 
-   if (!file.type || !file.type.startsWith('image/')) {
+   if (!isSupportedImageFile(file)) {
      triggerHaptic('double');
      toast.error(lang === 'bn' ? 'দয়া করে একটি ছবি নির্বাচন করুন' : 'Please choose an image file');
+     return;
+   }
+   if (file.size <= 0) {
+     triggerHaptic('double');
+     toast.error(lang === 'bn' ? 'এই ছবিটি ব্যবহার করা যাচ্ছে না, অন্য ছবি দিন' : 'Couldn’t use that photo. Please try another one.');
      return;
    }
    if (file.size > 12 * 1024 * 1024) {
@@ -947,6 +952,35 @@ const CustomerManager = React.memo(function CustomerManager({
   };
 
   const [isSortOpen, setIsSortOpen] = useState(false);
+  const sortButtonRef = React.useRef<HTMLButtonElement>(null);
+  const [sortDropdownPos, setSortDropdownPos] = useState<{ top: number; right: number } | null>(null);
+
+  React.useEffect(() => {
+    if (!isSortOpen) {
+      setSortDropdownPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const rect = sortButtonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setSortDropdownPos({
+        top: rect.bottom + 6,
+        right: Math.max(12, window.innerWidth - rect.right),
+      });
+    };
+    updatePos();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSortOpen(false);
+    };
+    window.addEventListener('resize', updatePos, { passive: true });
+    window.addEventListener('scroll', updatePos, { passive: true, capture: true });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, { capture: true });
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isSortOpen]);
   const [pinnedCustomerNames, setPinnedCustomerNames] = useState<string[]>(() => {
     try {
       const storedNames = localStorage.getItem('pinned_customers_names');
@@ -2305,14 +2339,19 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
           </AnimatePresence>
 
           {/* Frosted Pill Search Bar */}
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 z-10 pointer-events-none stroke-[1.25]" />
+          <div className="relative flex items-center">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-4 z-10 flex items-center justify-center"
+            >
+              <Search className="w-[18px] h-[18px] text-slate-400 stroke-[1.5]" />
+            </span>
             <input
               type="text"
               placeholder={t.searchPlaceholder}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="surface-glass w-full pl-11 pr-12 py-3 border rounded-full text-slate-950 dark:text-white text-sm focus:outline-none font-medium placeholder:text-slate-400 transition-colors"
+              className="surface-glass-interactive clients-search-input w-full pl-11.5 pr-12 py-3 border rounded-full text-slate-950 dark:text-white text-sm focus:outline-none font-medium placeholder:text-slate-400"
             />
             {searchQuery && (
               <button
@@ -2402,12 +2441,13 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
             {/* Sort Button */}
             <div className="relative shrink-0">
               <button
+                ref={sortButtonRef}
                 type="button"
                 onClick={() => {
                   triggerHaptic('single');
                   setIsSortOpen(!isSortOpen);
                 }}
-                className={`surface-glass-interactive px-3.5 py-1.5 rounded-full font-semibold text-xs border-2 text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+                className={`surface-glass-interactive px-3.5 py-1.5 rounded-full font-semibold text-xs border text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                   isSortOpen
                     ? 'border-slate-950/40 dark:border-white/45 bg-white/90 dark:bg-white/[0.14]'
                     : 'border-slate-900/[0.14] dark:border-white/[0.14] hover:border-slate-900/25 dark:hover:border-white/25'
@@ -2417,13 +2457,19 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                 <span>{lang === 'bn' ? 'সাজান' : 'Sort'}</span>
               </button>
 
-              {isSortOpen && (
-                <>
-                  <div 
-                    className="fixed inset-0 z-[60]" 
-                    onClick={() => setIsSortOpen(false)} 
+              {isSortOpen && sortDropdownPos && (
+                <ModalPortal lockScroll={false}>
+                  <div
+                    className="fixed inset-0 z-[115]"
+                    onClick={() => setIsSortOpen(false)}
                   />
-                  <div className="absolute right-0 mt-1.5 w-48 glass-dropdown border rounded-2xl z-[70] p-1.5 space-y-0.5 animate-reveal">
+                  <div
+                    style={{
+                      top: `${sortDropdownPos.top}px`,
+                      right: `${sortDropdownPos.right}px`,
+                    }}
+                    className="fixed w-48 glass-dropdown border rounded-2xl z-[120] p-1.5 space-y-0.5 animate-reveal"
+                  >
                     {(['recent', 'high_balance', 'low_balance'] as const).map((option) => {
                        const label = option === 'recent'
                           ? (lang === 'bn' ? 'সাম্প্রতিক' : 'Recent')
@@ -2451,7 +2497,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                        );
                     })}
                   </div>
-                </>
+                </ModalPortal>
               )}
             </div>
           </div>

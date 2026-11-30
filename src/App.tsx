@@ -25,7 +25,14 @@ import ManageTagsModal from './components/ManageTagsModal';
 import ModalPortal from './components/ModalPortal';
 import LoadingSpinner from './components/LoadingSpinner';
 import { NativeDatePicker } from './components/NativePickers';
-import { isBiometricEnabled, setBiometricEnabledState, isBiometricSessionUnlocked, setBiometricSessionUnlocked } from './lib/biometrics';
+import {
+  isBiometricEnabled,
+  setBiometricEnabledState,
+  isBiometricSessionUnlocked,
+  setBiometricSessionUnlocked,
+  getCachedBiometricUserHint,
+  setCachedBiometricUserHint,
+} from './lib/biometrics';
 import { getSavedAccentColor, applyAccentColor, getSavedThemePalette, applyThemePalette } from './lib/accentTheme';
 import {
   House, Users, Bell, BellDot, Settings, BookOpen, Clock, Globe, Plus, Moon, Sun, ArrowUpRight, ArrowDownLeft, ChevronRight, BarChart3, ArrowLeft, ClipboardList, Lock, Loader2, Calendar, PiggyBank, Goal, Palette, LogOut, AlertTriangle
@@ -426,19 +433,21 @@ const MobileBottomDock = React.memo(({
       style={{ transform: 'translate3d(0, 0, 0)', isolation: 'isolate', contain: 'layout style' }}
     >
       <div ref={dockRef} className="relative w-full max-w-[420px] h-[56px] flex items-center">
-        {/* Composited Outer Elevation Shadow (centered under capsule so circular ends never show stretched corner glow) */}
+        {/* Composited Outer Elevation Shadow (clip-path keeps circular shadow ends un-squished in collapsed state) */}
         <div
           aria-hidden="true"
-          className="glass-chrome-bottom-shadow pointer-events-none absolute top-0 h-[56px] rounded-full"
+          className="glass-chrome-bottom-shadow pointer-events-none absolute left-0 top-0 h-[56px] rounded-full"
           style={{
-            left: '12px',
-            width: `${Math.max(120, dockWidth - 24)}px`,
-            transformOrigin: 'left center',
-            transform: `translate3d(0, 0, 0) scaleX(${(Math.max(120, activeDockWidth - 24) / Math.max(120, dockWidth - 24)).toFixed(4)})`,
-            willChange: 'transform',
+            width: `${dockWidth}px`,
+            clipPath: `inset(-18px ${(capsuleShrinkOffset - 18).toFixed(2)}px -28px -18px round 46px)`,
+            WebkitClipPath: `inset(-18px ${(capsuleShrinkOffset - 18).toFixed(2)}px -28px -18px round 46px)`,
+            transform: 'translate3d(0, 0, 0)',
+            willChange: 'clip-path, transform',
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            transition: capsuleTransformTransition,
+            transition: reducedMotion
+              ? 'none'
+              : `clip-path ${navDurationMs}ms ${capsuleMorphEasing} ${navDelayMs}ms`,
           }}
         />
 
@@ -448,6 +457,7 @@ const MobileBottomDock = React.memo(({
           className="glass-chrome-bottom pointer-events-none absolute left-0 top-0 h-[56px] rounded-full"
           style={{
             width: `${dockWidth}px`,
+            boxShadow: 'none',
             clipPath: `inset(0px ${capsuleShrinkOffset.toFixed(2)}px 0px 0px round 28px)`,
             WebkitClipPath: `inset(0px ${capsuleShrinkOffset.toFixed(2)}px 0px 0px round 28px)`,
             transform: 'translate3d(0, 0, 0)',
@@ -460,20 +470,20 @@ const MobileBottomDock = React.memo(({
           }}
         />
 
-        {/* Zero-Stretch 3-Part Capsule Hairline Border (True 28px circular caps + straight scaleX horizontal edges) */}
+        {/* Zero-Stretch 3-Part Capsule Hairline Border + Specular Rim (2px outer AA bleed prevents subpixel clipping on curved caps) */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute left-0 top-0 h-[56px]"
           style={{ width: `${dockWidth}px` }}
         >
           {/* Left True 28px Semicircle */}
-          <div className="absolute left-0 top-0 bottom-0 w-[28px] overflow-hidden">
-            <div className="w-[56px] h-[56px] rounded-full border border-slate-950/[0.06] dark:border-white/[0.09]" />
+          <div className="absolute -left-[2px] -top-[2px] -bottom-[2px] w-[30px] overflow-hidden">
+            <div className="absolute left-[2px] top-[2px] w-[56px] h-[56px] rounded-full border border-slate-950/[0.06] dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]" />
           </div>
 
           {/* Center Straight Top & Bottom Borders (scaling straight lines preserves exact 1px stroke weight) */}
           <div
-            className="absolute top-0 bottom-0 border-t border-b border-slate-950/[0.06] dark:border-white/[0.09]"
+            className="absolute top-0 bottom-0 border-t border-b border-slate-950/[0.06] dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
             style={{
               left: '28px',
               width: `${Math.max(1, dockWidth - 56)}px`,
@@ -486,9 +496,9 @@ const MobileBottomDock = React.memo(({
             }}
           />
 
-          {/* Right True 28px Semicircle (translates cleanly with zero scaling) */}
+          {/* Right True 28px Semicircle (translates cleanly with zero scaling and 2px unclipped outer AA margin) */}
           <div
-            className="absolute right-0 top-0 bottom-0 w-[28px] overflow-hidden"
+            className="absolute -right-[2px] -top-[2px] -bottom-[2px] w-[30px] overflow-hidden"
             style={{
               transform: `translate3d(-${capsuleShrinkOffset.toFixed(2)}px, 0, 0)`,
               willChange: 'transform',
@@ -497,7 +507,7 @@ const MobileBottomDock = React.memo(({
               transition: capsuleTransformTransition,
             }}
           >
-            <div className="absolute right-0 top-0 bottom-0 w-[56px] rounded-full border border-slate-950/[0.06] dark:border-white/[0.09]" />
+            <div className="absolute right-[2px] top-[2px] w-[56px] h-[56px] rounded-full border border-slate-950/[0.06] dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]" />
           </div>
         </div>
 
@@ -964,6 +974,11 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
     if (isGuest) {
       const savedGuestName = localStorage.getItem('custom_display_name_local-guest-session') || 'Guest Owner';
       setCustomDisplayName(savedGuestName);
+      setCachedBiometricUserHint({
+        uid: 'local-guest-session',
+        email: 'guest@challantrack.local',
+        displayName: savedGuestName,
+      });
       setUser({
         uid: 'local-guest-session',
         email: 'guest@challantrack.local',
@@ -975,12 +990,19 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         const savedOverride = localStorage.getItem(`custom_display_name_${currentUser.uid}`);
-        setCustomDisplayName(currentUser.displayName || savedOverride || '');
+        const resolvedName = currentUser.displayName || savedOverride || '';
+        setCustomDisplayName(resolvedName);
+        setCachedBiometricUserHint({
+          uid: currentUser.uid,
+          email: currentUser.email || null,
+          displayName: resolvedName || null,
+        });
         setUser(currentUser);
         localStorage.removeItem('local_guest_session');
       } else {
         if (localStorage.getItem('local_guest_session') !== 'true') {
           setCustomDisplayName('');
+          setCachedBiometricUserHint(null);
           setUser(null);
         }
       }
@@ -1013,6 +1035,11 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
     if (!trimmed || !user) return;
     localStorage.setItem(`custom_display_name_${user.uid}`, trimmed);
     setCustomDisplayName(trimmed);
+    setCachedBiometricUserHint({
+      uid: user.uid,
+      email: user.email || null,
+      displayName: trimmed,
+    });
     if (user.uid !== 'local-guest-session' && auth.currentUser) {
       await updateProfile(auth.currentUser, { displayName: trimmed });
     } else {
@@ -1439,6 +1466,11 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
  localStorage.setItem('local_guest_session', 'true');
  const savedGuestName = localStorage.getItem('custom_display_name_local-guest-session') || 'Guest Owner';
  setCustomDisplayName(savedGuestName);
+ setCachedBiometricUserHint({
+   uid: 'local-guest-session',
+   email: 'guest@challantrack.local',
+   displayName: savedGuestName,
+ });
  setUser({
  uid: 'local-guest-session',
  email: 'guest@challantrack.local',
@@ -1454,6 +1486,7 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
  async () => {
  try {
  localStorage.removeItem('local_guest_session');
+ setCachedBiometricUserHint(null);
  setBiometricSessionUnlocked(false);
  setBiometricUnlocked(false);
  setUser(null);
@@ -1494,6 +1527,78 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
     }
     return { dues, got, count: dailyTransactions.length };
   }, [dailyTransactions]);
+
+  const cachedBioHint = getCachedBiometricUserHint();
+  const shouldShowEarlyBiometric =
+    authLoading &&
+    !user &&
+    !biometricUnlocked &&
+    (cachedBioHint ? isBiometricEnabled(cachedBioHint.uid) : isBiometricEnabled());
+  const biometricLockTarget = user
+    ? {
+        uid: user.uid,
+        email: user.email || 'ChallanTrack User',
+        displayName: resolvedUserName || undefined,
+      }
+    : shouldShowEarlyBiometric
+    ? {
+        uid: cachedBioHint?.uid || '',
+        email: cachedBioHint?.email || 'ChallanTrack User',
+        displayName: cachedBioHint?.displayName || undefined,
+      }
+    : null;
+
+  // --- 0.5 SHOW BIOMETRIC LOCK IMMEDIATELY BEFORE SKELETON LOADING ---
+  if (biometricLockTarget && (shouldShowEarlyBiometric || isBiometricEnabled(biometricLockTarget.uid)) && !biometricUnlocked) {
+    return (
+      <>
+        <Toaster
+          theme={theme}
+          position="bottom-center"
+          offset={{ bottom: 24 }}
+          mobileOffset={{ bottom: 76, left: 16, right: 16 }}
+          duration={2500}
+          visibleToasts={2}
+          gap={8}
+          toastOptions={{
+            className: 'sonner-custom-toast',
+            style: {
+              backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
+              backdropFilter: 'blur(28px) saturate(190%)',
+              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+              color: theme === 'dark' ? '#FAFAFA' : '#09090B',
+              border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
+              boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
+            }
+          }}
+        />
+        <BiometricLockScreen
+          userId={biometricLockTarget.uid}
+          userEmail={biometricLockTarget.email}
+          userName={biometricLockTarget.displayName}
+          theme={theme}
+          onThemeChange={handleThemeChange}
+          lang={lang}
+          onLangChange={handleLangChange}
+          onUnlocked={() => setBiometricUnlocked(true)}
+          onSignOut={async () => {
+            try {
+              localStorage.removeItem('local_guest_session');
+              setCachedBiometricUserHint(null);
+              setBiometricSessionUnlocked(false);
+              setBiometricUnlocked(false);
+              setUser(null);
+              setAuthLoading(false);
+              await signOut(auth);
+              navigateTo('home', null, true);
+            } catch (err) {
+              console.error(err);
+            }
+          }}
+        />
+      </>
+    );
+  }
 
   if (authLoading) {
     return (
@@ -1721,56 +1826,6 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
       </div>
     );
   }
-
- // --- 1.5 SEPARATE BIOMETRIC AUTHENTICATION LOGIN SCREEN ---
- if (user && isBiometricEnabled(user.uid) && !biometricUnlocked) {
-   return (
-     <>
-       <Toaster 
-         theme={theme} 
-         position="bottom-center" 
-         offset={{ bottom: 24 }}
-         mobileOffset={{ bottom: 76, left: 16, right: 16 }}
-         duration={2500}
-         visibleToasts={2}
-         gap={8}
-         toastOptions={{
-           className: 'sonner-custom-toast',
-           style: {
-             backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
-             backdropFilter: 'blur(28px) saturate(190%)',
-             WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-             color: theme === 'dark' ? '#FAFAFA' : '#09090B',
-             border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
-             boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
-           }
-         }}
-       />
-       <BiometricLockScreen
-         userId={user.uid}
-         userEmail={user.email || 'ChallanTrack User'}
-         userName={resolvedUserName || undefined}
-         theme={theme}
-         onThemeChange={handleThemeChange}
-         lang={lang}
-         onLangChange={handleLangChange}
-         onUnlocked={() => setBiometricUnlocked(true)}
-         onSignOut={async () => {
-           try {
-             localStorage.removeItem('local_guest_session');
-             setBiometricSessionUnlocked(false);
-             setBiometricUnlocked(false);
-             setUser(null);
-             await signOut(auth);
-             navigateTo('home', null, true);
-           } catch (err) {
-             console.error(err);
-           }
-         }}
-       />
-     </>
-   );
- }
 
   // --- 2. MAIN APP CONTAINER (LOGGED IN & TRANSLATED) ---
   return (

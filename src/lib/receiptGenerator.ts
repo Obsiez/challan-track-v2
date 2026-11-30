@@ -1,6 +1,9 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { jsPDF } from 'jspdf';
 import { Customer, Transaction } from '../types';
 import { Language, formatNumber } from './translations';
+import { getTagMeta, TagMeta } from './tagSystem';
 
 function parseTxDate(raw: any): Date {
   if (!raw) return new Date();
@@ -98,6 +101,51 @@ function drawCornerDownRight(
   ctx.stroke();
 
   ctx.restore();
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined' || !src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function loadReceiptTagVisual(meta: TagMeta): Promise<HTMLImageElement | null> {
+  if (meta.logoDataUrl) {
+    return loadImageElement(meta.logoDataUrl);
+  }
+  try {
+    const svgMarkup = renderToStaticMarkup(
+      React.createElement(meta.icon, {
+        width: 24,
+        height: 24,
+        stroke: meta.color || '#64748B',
+        strokeWidth: 2,
+        xmlns: 'http://www.w3.org/2000/svg',
+      })
+    );
+    if (!svgMarkup || !svgMarkup.includes('<svg')) return null;
+    const svgDataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+    return await loadImageElement(svgDataUrl);
+  } catch {
+    return null;
+  }
+}
+
+function truncateTextToWidth(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string {
+  if (!text || ctx.measureText(text).width <= maxWidth) return text;
+  let end = text.length;
+  while (end > 1 && ctx.measureText(`${text.slice(0, end)}..`).width > maxWidth) {
+    end -= 1;
+  }
+  return `${text.slice(0, Math.max(1, end))}..`;
 }
 
 /**
@@ -333,9 +381,27 @@ export async function generateReceiptPng(
     return `${latoWeight} ${size}px "Lato", "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, sans-serif`;
   };
 
-  const getRowHeight = (tx: Transaction) => (tx?.description?.trim() ? 42 : 27);
+  const rowTagMetas = displayTxs.map((tx) => getTagMeta(tx?.tag, tx?.type));
+  const tagVisualMap = new Map<string, HTMLImageElement>();
+  await Promise.all(
+    rowTagMetas.map(async (meta, idx) => {
+      if (!meta) return;
+      const cacheKey = `${meta.id}:${meta.type || ''}:${meta.logoDataUrl ? 'logo' : meta.color}`;
+      if (tagVisualMap.has(cacheKey)) return;
+      const img = await loadReceiptTagVisual(meta);
+      if (img) {
+        tagVisualMap.set(cacheKey, img);
+      }
+      // Keep idx referenced cleanly
+      void idx;
+    })
+  );
+
+  const hasRowSubLine = (tx: Transaction, idx: number) =>
+    Boolean(tx?.description?.trim() || rowTagMetas[idx]);
+  const getRowHeight = (tx: Transaction, idx: number) => (hasRowSubLine(tx, idx) ? 42 : 27);
   const rowsHeight = displayTxs.length > 0 
-    ? displayTxs.reduce((acc, tx) => acc + getRowHeight(tx), 0)
+    ? displayTxs.reduce((acc, tx, idx) => acc + getRowHeight(tx, idx), 0)
     : 36;
 
   const topPad = toothH + 16;
@@ -507,7 +573,7 @@ export async function generateReceiptPng(
     ctx.fillText(lang === 'bn' ? 'কোন লেনদেন নেই' : 'No transactions recorded', width / 2, curY + 18);
     curY += 36;
   } else {
-    displayTxs.forEach((tx) => {
+    displayTxs.forEach((tx, idx) => {
       const txDate = parseTxDate(tx.date);
       const rowDateStr = txDate.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { day: '2-digit', month: 'short' });
       const rowTimeStr = txDate.toLocaleTimeString(lang === 'bn' ? 'bn-BD' : 'en-US', { hour: '2-digit', minute: '2-digit' });
@@ -515,8 +581,10 @@ export async function generateReceiptPng(
       const typeLabel = isTxDue ? (lang === 'bn' ? 'বকেয়া' : 'DUE') : (lang === 'bn' ? 'জমা' : 'PAID');
       const sign = isTxDue ? '+' : '-';
       const amountStr = `${sign} ৳${safeFormatNumber(tx.amount, lang)}`;
+      const tagMeta = rowTagMetas[idx];
       const hasDesc = !!tx.description?.trim();
-      const rowH = hasDesc ? 42 : 27;
+      const showSubLine = hasDesc || Boolean(tagMeta);
+      const rowH = showSubLine ? 42 : 27;
 
       // Date, Type, Amount
       ctx.textAlign = 'left';
@@ -534,18 +602,54 @@ export async function generateReceiptPng(
       ctx.font = fontStack(10, 'bold');
       ctx.fillText(amountStr, width - padX, curY + 12);
 
-      // Sub-line description
-      if (hasDesc) {
-        const descText = tx.description!.trim();
-        const truncatedDesc = descText.length > 32 ? descText.slice(0, 30) + '..' : descText;
-
+      // Sub-line: Tag icon/logo + description
+      if (showSubLine) {
         // Draw Lucide 'corner-down-right' icon
         drawCornerDownRight(ctx, padX + 5, curY + 18, 9, colors.textMuted);
 
-        ctx.textAlign = 'left';
-        ctx.fillStyle = colors.textMuted;
-        ctx.font = fontStack(8.5, 'normal');
-        ctx.fillText(truncatedDesc, padX + 17, curY + 27);
+        let subTextX = padX + 17;
+
+        if (tagMeta) {
+          const cacheKey = `${tagMeta.id}:${tagMeta.type || ''}:${tagMeta.logoDataUrl ? 'logo' : tagMeta.color}`;
+          const tagImg = tagVisualMap.get(cacheKey);
+          if (tagImg) {
+            const natW = Math.max(1, tagImg.naturalWidth || tagImg.width || 24);
+            const natH = Math.max(1, tagImg.naturalHeight || tagImg.height || 24);
+            const maxH = 11;
+            const maxW = tagMeta.logoDataUrl ? 18 : 11;
+            const fitScale = Math.min(maxW / natW, maxH / natH);
+            const drawW = Math.max(6, natW * fitScale);
+            const drawH = Math.max(6, natH * fitScale);
+            const drawX = subTextX;
+            const drawY = curY + 18 + (maxH - drawH) / 2;
+
+            ctx.save();
+            if (tagMeta.logoDataUrl) {
+              ctx.beginPath();
+              ctx.roundRect(drawX, drawY, drawW, drawH, 2);
+              ctx.clip();
+            }
+            ctx.drawImage(tagImg, drawX, drawY, drawW, drawH);
+            ctx.restore();
+
+            subTextX += drawW + 4.5;
+          }
+        }
+
+        const rawSubText = hasDesc
+          ? tx.description!.trim()
+          : tagMeta
+          ? (lang === 'bn' ? tagMeta.bn : tagMeta.en)
+          : '';
+
+        if (rawSubText) {
+          ctx.textAlign = 'left';
+          ctx.fillStyle = colors.textMuted;
+          ctx.font = fontStack(8.5, 'normal');
+          const availableW = Math.max(60, width - padX - subTextX);
+          const fittedText = truncateTextToWidth(ctx, rawSubText, availableW);
+          ctx.fillText(fittedText, subTextX, curY + 27);
+        }
       }
 
       curY += rowH;
