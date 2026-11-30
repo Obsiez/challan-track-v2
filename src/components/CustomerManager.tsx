@@ -2258,7 +2258,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                       <button
                         type="button"
                         onClick={() => handlePickContact(setNewPhone, (name) => { if (!newName.trim()) setNewName(name); }, true)}
-                        className="px-3.5 bg-white/60 hover:bg-white/90 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-900 dark:text-white border border-slate-900/[0.08] dark:border-white/[0.08] rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 font-semibold text-xs"
+                        className="px-3.5 bg-white/60 hover:bg-white/90 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-900 dark:text-white border-2 border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 font-semibold text-xs"
                         title={lang === 'bn' ? 'কন্টাক্ট নির্বাচন করুন' : 'Pick Contact'}
                       >
                         <BookUser className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 stroke-[1.25]" />
@@ -2791,7 +2791,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                }
              }
            })}
-           className="w-11 h-11 md:w-auto md:h-auto md:px-3.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 rounded-2xl flex items-center justify-center md:gap-1.5 cursor-pointer transition-all shrink-0 touch-press"
+           className="w-11 h-11 md:w-auto md:h-auto md:px-3.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-2 border-emerald-500/25 rounded-2xl flex items-center justify-center md:gap-1.5 cursor-pointer transition-all shrink-0 touch-press"
            title={lang === 'bn' ? 'কন্টাক্ট নির্বাচন করুন' : 'Pick Contact'}
          >
            <BookUser className="w-5 h-5 md:w-4 md:h-4 text-emerald-600 dark:text-emerald-400 stroke-[1.25]" />

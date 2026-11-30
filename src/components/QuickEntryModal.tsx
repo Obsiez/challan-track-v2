@@ -867,7 +867,7 @@ function QuickEntryModalInner({
                       <button
                         type="button"
                         onClick={handlePickContact}
-                        className="px-3.5 bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-slate-900 dark:text-white rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 font-bold text-xs"
+                        className="px-3.5 bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.07] dark:hover:bg-white/[0.12] text-slate-900 dark:text-white border-2 border-slate-900/[0.08] dark:border-white/[0.08] rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 font-bold text-xs"
                         title={lang === 'bn' ? 'কন্টাক্ট নির্বাচন করুন' : 'Pick Contact'}
                       >
                         <BookUser className="w-4 h-4 stroke-[1.25]" />
