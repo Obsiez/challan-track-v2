@@ -1290,14 +1290,14 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
                         <>
                           <Grid2x2 className="w-3.5 h-3.5 stroke-[1.75]" />
                           <span className="text-[11px] font-mono font-semibold leading-none tabular-nums">
-                            {isBn ? '২×১' : '2x1'}
+                            {isBn ? '১×১' : '1x1'}
                           </span>
                         </>
                       ) : (
                         <>
                           <Grid3x3 className="w-3.5 h-3.5 stroke-[1.75]" />
                           <span className="text-[11px] font-mono font-semibold leading-none tabular-nums">
-                            {isBn ? '১×১' : '1x1'}
+                            {isBn ? '২×১' : '2x1'}
                           </span>
                         </>
                       )}

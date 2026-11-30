@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Customer } from '../types';
 import { BarChart3, Calendar, TrendingUp, Users, Award } from 'lucide-react';
 import { translations, formatNumber, Language } from '../lib/translations';
+import { useCurrency } from '../lib/currency';
 import { StaggerReveal, SpotlightCard, CircularGauge } from './MotionPrimitives';
 import { triggerHaptic } from '../lib/haptics';
 import { NativeOptionPicker } from './NativePickers';
@@ -177,6 +178,7 @@ export default function AnalyticsManager({
   onSelectCustomer
 }: AnalyticsManagerProps) {
   const t = translations[lang];
+  const { symbol: currencySymbol } = useCurrency();
 
   const activeSummaries = useMemo(() => {
     const map = new Map<string, any>();
@@ -416,7 +418,7 @@ export default function AnalyticsManager({
             <span className={labelClass}>{lang === 'bn' ? 'বাকি দেওয়া হয়েছে' : 'Credit Sales'}</span>
             <div>
               <div className="text-2xl sm:text-3xl font-display font-extrabold text-ledger-red tabular-nums">
-                <CountUpSpan value={monthlyMetrics.dues} lang={lang} prefix="৳ " enabled={animateOnDesktop} />
+                <CountUpSpan value={monthlyMetrics.dues} lang={lang} prefix={`${currencySymbol} `} enabled={animateOnDesktop} />
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
                 {lang === 'bn' ? 'মোট বাকি বিক্রি' : 'Dues logged this month'}
@@ -430,7 +432,7 @@ export default function AnalyticsManager({
             <span className={labelClass}>{lang === 'bn' ? 'নগদ আদায় হয়েছে' : 'Cash Collected'}</span>
             <div>
               <div className="text-2xl sm:text-3xl font-display font-extrabold text-ledger-green tabular-nums">
-                <CountUpSpan value={monthlyMetrics.payments} lang={lang} prefix="৳ " enabled={animateOnDesktop} />
+                <CountUpSpan value={monthlyMetrics.payments} lang={lang} prefix={`${currencySymbol} `} enabled={animateOnDesktop} />
               </div>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block">
                 {lang === 'bn' ? 'মোট নগদ আদায়' : 'Payments received'}
@@ -540,13 +542,13 @@ export default function AnalyticsManager({
                     </span>
                     <div className="flex items-center gap-3 sm:gap-4 font-mono tabular-nums">
                       <span className="text-ledger-red font-bold">
-                        {lang === 'bn' ? 'বাকি' : 'Credit'}: ৳{compactChart(activePointData.dues, lang)}
+                        {lang === 'bn' ? 'বাকি' : 'Credit'}: {currencySymbol}{compactChart(activePointData.dues, lang)}
                       </span>
                       <span className="text-ledger-green font-bold">
-                        {lang === 'bn' ? 'আদায়' : 'Cash'}: ৳{compactChart(activePointData.payments, lang)}
+                        {lang === 'bn' ? 'আদায়' : 'Cash'}: {currencySymbol}{compactChart(activePointData.payments, lang)}
                       </span>
                       <span className={`font-bold ${activePointData.payments - activePointData.dues >= 0 ? 'text-ledger-green' : 'text-ledger-red'}`}>
-                        {activePointData.payments - activePointData.dues >= 0 ? '+' : '-'}৳{compactChart(Math.abs(activePointData.payments - activePointData.dues), lang)}
+                        {activePointData.payments - activePointData.dues >= 0 ? '+' : '-'}{currencySymbol}{compactChart(Math.abs(activePointData.payments - activePointData.dues), lang)}
                       </span>
                     </div>
                   </div>
@@ -715,13 +717,13 @@ export default function AnalyticsManager({
                     </span>
                     <div className="flex items-center gap-3 sm:gap-4 font-mono tabular-nums">
                       <span className="text-ledger-red font-bold">
-                        {lang === 'bn' ? 'বাকি' : 'Credit'}: ৳{compactChart(activePointData.dues, lang)}
+                        {lang === 'bn' ? 'বাকি' : 'Credit'}: {currencySymbol}{compactChart(activePointData.dues, lang)}
                       </span>
                       <span className="text-ledger-green font-bold">
-                        {lang === 'bn' ? 'আদায়' : 'Cash'}: ৳{compactChart(activePointData.payments, lang)}
+                        {lang === 'bn' ? 'আদায়' : 'Cash'}: {currencySymbol}{compactChart(activePointData.payments, lang)}
                       </span>
                       <span className={`font-bold ${activePointData.payments - activePointData.dues >= 0 ? 'text-ledger-green' : 'text-ledger-red'}`}>
-                        {activePointData.payments - activePointData.dues >= 0 ? '+' : '-'}৳{compactChart(Math.abs(activePointData.payments - activePointData.dues), lang)}
+                        {activePointData.payments - activePointData.dues >= 0 ? '+' : '-'}{currencySymbol}{compactChart(Math.abs(activePointData.payments - activePointData.dues), lang)}
                       </span>
                     </div>
                   </div>
@@ -887,7 +889,7 @@ export default function AnalyticsManager({
                   {lang === 'bn' ? 'বাকি' : 'Credit'} {formatNumber(duesSharePct, lang)}%
                 </span>
                 <span className={`font-mono tabular-nums ${netMonthBalance >= 0 ? 'text-ledger-green' : 'text-ledger-red'}`}>
-                  {lang === 'bn' ? 'নিট প্রবাহ:' : 'Net:'} {netMonthBalance >= 0 ? '+' : '-'}৳{compactChart(Math.abs(netMonthBalance), lang)}
+                  {lang === 'bn' ? 'নিট প্রবাহ:' : 'Net:'} {netMonthBalance >= 0 ? '+' : '-'}{currencySymbol}{compactChart(Math.abs(netMonthBalance), lang)}
                 </span>
                 <span className="text-ledger-green font-mono tabular-nums">
                   {lang === 'bn' ? 'আদায়' : 'Cash'} {formatNumber(cashSharePct, lang)}%
@@ -955,7 +957,7 @@ export default function AnalyticsManager({
                             </span>
                           </div>
                           <span className="text-xs font-bold text-ledger-red tabular-nums font-mono shrink-0 ml-2">
-                            <CountUpSpan value={c.outstandingDue} lang={lang} prefix="৳ " enabled={animateOnDesktop} />
+                            <CountUpSpan value={c.outstandingDue} lang={lang} prefix={`${currencySymbol} `} enabled={animateOnDesktop} />
                           </span>
                         </div>
                         <div className="h-3 w-full rounded-full bg-slate-900/[0.05] dark:bg-white/[0.055] border border-slate-900/[0.06] dark:border-white/[0.07] p-[1.5px] flex items-center overflow-hidden shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]">
@@ -1008,7 +1010,7 @@ export default function AnalyticsManager({
                             </span>
                           </div>
                           <span className="text-xs font-bold text-ledger-green tabular-nums font-mono shrink-0 ml-2">
-                            <CountUpSpan value={p.total} lang={lang} prefix="৳ " enabled={animateOnDesktop} />
+                            <CountUpSpan value={p.total} lang={lang} prefix={`${currencySymbol} `} enabled={animateOnDesktop} />
                           </span>
                         </div>
                         <div className="h-3 w-full rounded-full bg-slate-900/[0.05] dark:bg-white/[0.055] border border-slate-900/[0.06] dark:border-white/[0.07] p-[1.5px] flex items-center overflow-hidden shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]">

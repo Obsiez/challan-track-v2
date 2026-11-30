@@ -9,6 +9,7 @@ import { triggerHaptic } from '../lib/haptics';
 import { playWheelTick, unlockWheelAudio } from '../lib/sounds';
 import { cleanBangladeshiPhone } from '../lib/phoneUtils';
 import { matchesPhonetic, isPhoneticSearchEnabled } from '../lib/phonetics';
+import { useCurrency } from '../lib/currency';
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
 
 const MONTH_NAMES_EN = [
@@ -76,6 +77,8 @@ interface NativeDatePickerProps {
   placeholder?: string;
   title?: string;
   triggerClassName?: string;
+  triggerLabel?: string;
+  maxDate?: string; // YYYY-MM-DD inclusive upper bound
   iconOnly?: boolean;
   id?: string;
 }
@@ -87,6 +90,8 @@ export function NativeDatePicker({
   placeholder,
   title,
   triggerClassName,
+  triggerLabel,
+  maxDate,
   iconOnly = false,
   id
 }: NativeDatePickerProps) {
@@ -168,9 +173,13 @@ export function NativeDatePicker({
     }
   };
 
+  const maxYear = maxDate ? Number(maxDate.slice(0, 4)) : null;
+  const maxMonth = maxDate ? Number(maxDate.slice(5, 7)) - 1 : null;
+
   const selectDay = (day: number) => {
-    triggerHaptic('single');
     const formatted = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (maxDate && formatted > maxDate) return;
+    triggerHaptic('single');
     onChange(formatted);
     setIsOpen(false);
   };
@@ -194,6 +203,20 @@ export function NativeDatePicker({
           title={title || (lang === 'bn' ? 'তারিখ নির্বাচন করুন' : 'Select Date')}
         >
           <Calendar className="w-4 h-4 stroke-[1.25]" />
+        </button>
+      ) : triggerLabel ? (
+        <button
+          type="button"
+          id={id}
+          title={title || (lang === 'bn' ? 'তারিখ নির্বাচন করুন' : 'Select Date')}
+          onClick={() => {
+            triggerHaptic('single');
+            setIsOpen(true);
+          }}
+          className={triggerClassName}
+        >
+          <Calendar className="w-3.5 h-3.5 stroke-[1.4] shrink-0" />
+          <span className="truncate">{triggerLabel}</span>
         </button>
       ) : (
         <button
@@ -321,20 +344,24 @@ export function NativeDatePicker({
                             const cellStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                             const isSelected = value === cellStr;
                             const isToday = todayStr === cellStr;
+                            const isDisabled = Boolean(maxDate && cellStr > maxDate);
 
                             return (
                               <button
                                 key={day}
                                 type="button"
+                                disabled={isDisabled}
                                 onClick={() => selectDay(day)}
-                                className={`h-10 rounded-full font-mono text-xs font-bold flex items-center justify-center transition-colors duration-150 cursor-pointer touch-press relative ${
-                                  isSelected
-                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-sm'
+                                className={`h-10 rounded-full font-mono text-xs font-bold flex items-center justify-center transition-colors duration-150 relative ${
+                                  isDisabled
+                                    ? 'opacity-25 text-slate-400 dark:text-slate-600 cursor-not-allowed'
+                                    : isSelected
+                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-sm cursor-pointer touch-press'
                                     : isToday
-                                    ? 'surface-subcard border-2 text-slate-950 dark:text-white'
-                                    : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]'
+                                    ? 'surface-subcard border-2 text-slate-950 dark:text-white cursor-pointer touch-press'
+                                    : 'text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] cursor-pointer touch-press'
                                 }`}
-                                style={isToday && !isSelected ? { borderColor: 'var(--accent-color)' } : undefined}
+                                style={isToday && !isSelected && !isDisabled ? { borderColor: 'var(--accent-color)' } : undefined}
                               >
                                 {formatNumber(day, lang)}
                               </button>
@@ -375,23 +402,28 @@ export function NativeDatePicker({
                           {monthNamesGrid.map((mName, mIdx) => {
                             const isSelectedMonth = mIdx === viewMonth;
                             const isCurrentMonth = mIdx === today.getMonth() && viewYear === today.getFullYear();
+                            const isFutureMonth = maxYear !== null && maxMonth !== null && (viewYear > maxYear || (viewYear === maxYear && mIdx > maxMonth));
                             return (
                               <button
                                 key={mIdx}
                                 type="button"
+                                disabled={isFutureMonth}
                                 onClick={() => {
+                                  if (isFutureMonth) return;
                                   triggerHaptic('single');
                                   setViewMonth(mIdx);
                                   setPickerMode('days');
                                 }}
-                                className={`py-3 px-2 rounded-2xl text-xs font-bold transition-colors duration-150 cursor-pointer touch-press ${
-                                  isSelectedMonth
-                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-sm'
+                                className={`py-3 px-2 rounded-2xl text-xs font-bold transition-colors duration-150 ${
+                                  isFutureMonth
+                                    ? 'surface-subcard border text-slate-400 dark:text-slate-600 opacity-30 cursor-not-allowed'
+                                    : isSelectedMonth
+                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-sm cursor-pointer touch-press'
                                     : isCurrentMonth
-                                    ? 'surface-subcard border-2 text-slate-950 dark:text-white'
-                                    : 'surface-subcard border text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]'
+                                    ? 'surface-subcard border-2 text-slate-950 dark:text-white cursor-pointer touch-press'
+                                    : 'surface-subcard border text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] cursor-pointer touch-press'
                                 }`}
-                                style={isCurrentMonth && !isSelectedMonth ? { borderColor: 'var(--accent-color)' } : undefined}
+                                style={isCurrentMonth && !isSelectedMonth && !isFutureMonth ? { borderColor: 'var(--accent-color)' } : undefined}
                               >
                                 {mName}
                               </button>
@@ -423,23 +455,28 @@ export function NativeDatePicker({
                           {Array.from({ length: 12 }, (_, idx) => yearPageStart + idx).map((yr) => {
                             const isSelectedYear = yr === viewYear;
                             const isCurrentYear = yr === today.getFullYear();
+                            const isFutureYear = maxYear !== null && yr > maxYear;
                             return (
                               <button
                                 key={yr}
                                 type="button"
+                                disabled={isFutureYear}
                                 onClick={() => {
+                                  if (isFutureYear) return;
                                   triggerHaptic('single');
                                   setViewYear(yr);
                                   setPickerMode('months');
                                 }}
-                                className={`py-3 px-2 rounded-2xl font-mono text-xs font-bold transition-colors duration-150 cursor-pointer touch-press tabular-nums ${
-                                  isSelectedYear
-                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-sm'
+                                className={`py-3 px-2 rounded-2xl font-mono text-xs font-bold transition-colors duration-150 tabular-nums ${
+                                  isFutureYear
+                                    ? 'surface-subcard border text-slate-400 dark:text-slate-600 opacity-30 cursor-not-allowed'
+                                    : isSelectedYear
+                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-sm cursor-pointer touch-press'
                                     : isCurrentYear
-                                    ? 'surface-subcard border-2 text-slate-950 dark:text-white'
-                                    : 'surface-subcard border text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]'
+                                    ? 'surface-subcard border-2 text-slate-950 dark:text-white cursor-pointer touch-press'
+                                    : 'surface-subcard border text-slate-800 dark:text-slate-200 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] cursor-pointer touch-press'
                                 }`}
-                                style={isCurrentYear && !isSelectedYear ? { borderColor: 'var(--accent-color)' } : undefined}
+                                style={isCurrentYear && !isSelectedYear && !isFutureYear ? { borderColor: 'var(--accent-color)' } : undefined}
                               >
                                 {formatNumber(yr, lang).replace(/,/g, '')}
                               </button>
@@ -457,7 +494,7 @@ export function NativeDatePicker({
                     type="button"
                     onClick={() => {
                       triggerHaptic('single');
-                      onChange(todayStr);
+                      onChange(maxDate && todayStr > maxDate ? maxDate : todayStr);
                       setIsOpen(false);
                     }}
                     className="px-4 py-2 rounded-full surface-subcard border text-xs font-bold text-slate-900 dark:text-white hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] cursor-pointer touch-press transition-colors"
@@ -1356,6 +1393,8 @@ export function NativeCustomerPicker({
 }: NativeCustomerPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [brokenPhotoIds, setBrokenPhotoIds] = useState<Set<string>>(() => new Set());
+  const { symbol: currencySymbol } = useCurrency();
 
   useModalScrollLock(isOpen);
 
@@ -1388,6 +1427,15 @@ export function NativeCustomerPicker({
     });
   }, [customers, query]);
 
+  const markPhotoBroken = (customerId: string) => {
+    setBrokenPhotoIds((prev) => {
+      if (prev.has(customerId)) return prev;
+      const next = new Set(prev);
+      next.add(customerId);
+      return next;
+    });
+  };
+
   return (
     <>
       <button
@@ -1399,17 +1447,27 @@ export function NativeCustomerPicker({
         }}
         className={triggerClassName || 'w-full px-3.5 py-2.5 bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.08] rounded-2xl text-slate-950 dark:text-white text-xs font-medium outline-none hover:border-slate-900/20 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-2 cursor-pointer text-left touch-press'}
       >
-        <span className={`truncate flex items-center gap-1.5 min-w-0 ${selectedCustomer ? 'font-bold text-slate-950 dark:text-white' : (allowNone && value === '' ? 'text-slate-700 dark:text-slate-200 font-medium' : 'text-slate-400 dark:text-slate-500')}`}>
+        <span className={`truncate flex items-center gap-2 min-w-0 ${selectedCustomer ? 'font-bold text-slate-950 dark:text-white' : (allowNone && value === '' ? 'text-slate-700 dark:text-slate-200 font-medium' : 'text-slate-400 dark:text-slate-500')}`}>
           {selectedCustomer ? (
             <>
-              {selectedCustomer.accountType === 'credit_card' ? (
+              {selectedCustomer.photoUrl && !brokenPhotoIds.has(selectedCustomer.id) ? (
+                <span className="w-5 h-5 p-[1px] rounded-full contact-avatar-ring shrink-0 overflow-hidden">
+                  <img
+                    src={selectedCustomer.photoUrl}
+                    alt={selectedCustomer.name}
+                    onError={() => markPhotoBroken(selectedCustomer.id)}
+                    className="w-full h-full rounded-full object-cover block"
+                    draggable={false}
+                  />
+                </span>
+              ) : selectedCustomer.accountType === 'credit_card' ? (
                 <CreditCard className="w-3.5 h-3.5 shrink-0 opacity-70 stroke-[1.25]" />
               ) : (
                 <User className="w-3.5 h-3.5 shrink-0 opacity-70 stroke-[1.25]" />
               )}
               <span className="truncate">{selectedCustomer.name}</span>
               <span className="font-mono text-[11px] opacity-65 shrink-0">
-                (৳{formatNumber(selectedCustomer.outstandingDue || 0, lang)})
+                ({currencySymbol}{formatNumber(selectedCustomer.outstandingDue || 0, lang)})
               </span>
             </>
           ) : allowNone && value === '' && noneLabel ? (
@@ -1422,162 +1480,225 @@ export function NativeCustomerPicker({
       </button>
 
       <ModalPortal lockScroll={false}>
-        {isOpen && (
-          <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
-            <div
-              className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 animate-backdrop-blur"
-              onClick={() => setIsOpen(false)}
-            />
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{ contain: 'layout style' }}
-              className="animate-slide-up glass-modal w-full sm:max-w-md rounded-t-[2rem] sm:rounded-3xl border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[85dvh]"
-            >
-              <div className="flex items-center justify-center pt-3 pb-1 sm:hidden shrink-0 w-full mx-auto">
-                <div className="w-10 h-1 bg-slate-400/40 dark:bg-white/20 rounded-full mx-auto" />
-              </div>
-
-              {/* Header */}
-              <div className="px-5 pt-3 sm:pt-5 pb-3.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
-                <div>
-                  <span className={lang === 'bn' ? 'text-[11px] font-bold text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>
-                    {lang === 'bn' ? 'গ্রাহক তালিকা' : 'Customer Directory'}
-                  </span>
-                  <h3 className="font-display text-base font-bold text-slate-950 dark:text-white mt-0.5">
-                    {title || (lang === 'bn' ? 'গ্রাহক নির্বাচন করুন' : 'Select Customer')}
-                  </h3>
+        <AnimatePresence>
+          {isOpen && (
+            <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 [backdrop-filter:blur(16px)] [-webkit-backdrop-filter:blur(16px)]"
+                onClick={() => setIsOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 28, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 22, scale: 0.985 }}
+                transition={MODAL_SHEET_SPRING}
+                style={{ willChange: 'transform, opacity' }}
+                onClick={(e) => e.stopPropagation()}
+                className="glass-modal w-full sm:max-w-md rounded-t-[2rem] sm:rounded-[28px] border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[85dvh]"
+              >
+                <div className="flex items-center justify-center pt-3 pb-1 sm:hidden shrink-0 w-full mx-auto">
+                  <div className="w-10 h-1 bg-slate-400/40 dark:bg-white/20 rounded-full mx-auto" />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-white flex items-center justify-center cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4 stroke-[1.25]" />
-                </button>
-              </div>
 
-              {/* Search Field */}
-              <div className="px-4 sm:px-5 pt-3.5 pb-2 shrink-0">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 stroke-[1.25] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={lang === 'bn' ? 'নাম বা নম্বর দিয়ে খুঁজুন...' : 'Search by name or phone...'}
-                    className="w-full pl-10 pr-10 py-2.5 rounded-full border border-slate-900/[0.08] dark:border-white/[0.08] bg-slate-900/[0.03] dark:bg-white/[0.04] text-slate-950 dark:text-white text-xs font-semibold outline-none focus:border-slate-900/30 dark:focus:border-white/30"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tick');
-                        setQuery('');
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer"
-                    >
-                      <Delete className="w-3.5 h-3.5 stroke-[1.25]" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Customer List */}
-              <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-4 sm:px-5 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-2">
-                {allowNone && (
+                {/* Header */}
+                <div className="px-5 pt-3 sm:pt-5 pb-3.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+                  <div className="min-w-0">
+                    <span className={lang === 'bn' ? 'text-[11px] font-bold text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>
+                      {lang === 'bn' ? 'গ্রাহক তালিকা' : 'Customer Directory'}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-slate-950 dark:text-white mt-0.5 truncate">
+                      {title || (lang === 'bn' ? 'গ্রাহক নির্বাচন করুন' : 'Select Customer')}
+                    </h3>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
-                      triggerHaptic('single');
-                      onChange('');
+                      triggerHaptic('tick');
                       setIsOpen(false);
                     }}
-                    className={`w-full p-3.5 rounded-2xl transition-transform duration-75 active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 text-left ${
-                      value === ''
-                        ? 'bg-slate-950 text-white border-2 border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-sm'
-                        : 'bg-slate-900/[0.045] hover:bg-slate-900/[0.09] dark:bg-white/[0.055] dark:hover:bg-white/[0.11] border border-slate-900/[0.07] dark:border-white/[0.08] text-slate-900 dark:text-white'
-                    }`}
+                    className="w-8 h-8 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                    aria-label="Close"
                   >
-                    <span className="text-xs font-bold truncate">
-                      {noneLabel || (lang === 'bn' ? 'কোনো গ্রাহক নয়' : 'None')}
-                    </span>
-                    {value === '' && <Check className="w-4 h-4 stroke-[1.75] shrink-0" />}
+                    <X className="w-4 h-4 stroke-[1.25]" />
                   </button>
-                )}
+                </div>
 
-                {filteredCustomers.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                    {lang === 'bn' ? 'কোনো গ্রাহক পাওয়া যায়নি' : 'No matching customers found'}
-                  </div>
-                ) : (
-                  filteredCustomers.map((c) => {
-                    const isSelected = value === c.id;
-                    const isDisabled = Boolean(disabledCustomerIds?.has(c.id));
-                    const initial = c.name.trim().charAt(0).toUpperCase() || 'C';
-                    return (
+                {/* Search Field */}
+                <div className="px-4 sm:px-5 pt-3.5 pb-2 shrink-0">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 stroke-[1.35] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={lang === 'bn' ? 'নাম বা নম্বর দিয়ে খুঁজুন...' : 'Search by name or phone...'}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-full surface-subcard border text-slate-950 dark:text-white text-xs font-semibold outline-none focus:border-slate-900/30 dark:focus:border-white/30 transition-colors"
+                    />
+                    {query && (
                       <button
-                        key={c.id}
                         type="button"
-                        disabled={isDisabled}
                         onClick={() => {
-                          if (isDisabled) return;
-                          triggerHaptic('single');
-                          onChange(c.id);
-                          setIsOpen(false);
+                          triggerHaptic('tick');
+                          setQuery('');
                         }}
-                        className={`w-full p-3.5 rounded-2xl transition-transform duration-75 flex items-center justify-between gap-3 text-left ${
-                          isDisabled
-                            ? 'opacity-45 cursor-not-allowed bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.06] dark:border-white/[0.06]'
-                            : isSelected
-                            ? 'bg-slate-950 text-white border-2 border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-sm cursor-pointer active:scale-[0.98]'
-                            : 'bg-slate-900/[0.045] hover:bg-slate-900/[0.09] dark:bg-white/[0.055] dark:hover:bg-white/[0.11] border border-slate-900/[0.07] dark:border-white/[0.08] text-slate-900 dark:text-white cursor-pointer active:scale-[0.98]'
-                        }`}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer transition-colors"
                       >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className={`w-9 h-9 rounded-full flex items-center justify-center font-display font-bold text-xs shrink-0 ${
-                            isSelected
-                              ? 'bg-white text-slate-950 dark:bg-slate-950 dark:text-white'
-                              : 'bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200'
-                          }`}>
-                            {c.accountType === 'credit_card' ? <CreditCard className="w-4 h-4 stroke-[1.25]" /> : initial}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold truncate flex items-center gap-1.5">
-                              <span className="truncate">{c.name}</span>
-                              {isDisabled && disabledBadgeText && (
-                                <span className="text-[10px] font-semibold opacity-80 shrink-0">
-                                  · {disabledBadgeText}
-                                </span>
-                              )}
-                            </div>
-                            <div className={`text-[11px] font-mono truncate mt-0.5 ${isSelected ? 'text-white/75 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'}`}>
-                              {c.phone ? cleanBangladeshiPhone(c.phone) : (lang === 'bn' ? 'নম্বর নেই' : 'No phone')}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className={`font-mono text-xs font-bold tabular-nums ${
-                            isSelected
-                              ? 'text-white dark:text-slate-950'
-                              : (c.outstandingDue || 0) > 0
-                              ? 'text-ledger-red'
-                              : (c.outstandingDue || 0) < 0
-                              ? 'text-ledger-green'
-                              : 'text-slate-500 dark:text-slate-400'
-                          }`}>
-                            ৳{formatNumber(c.outstandingDue || 0, lang)}
-                          </span>
-                          {isSelected && <Check className="w-4 h-4 stroke-[1.75]" />}
-                        </div>
+                        <Delete className="w-3.5 h-3.5 stroke-[1.25]" />
                       </button>
-                    );
-                  })
-                )}
-              </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Customer List */}
+                <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-4 sm:px-5 pt-1 pb-3 space-y-2">
+                  {allowNone && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('single');
+                        onChange('');
+                        setIsOpen(false);
+                      }}
+                      className={`w-full p-3.5 rounded-2xl transition-all duration-150 active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 text-left ${
+                        value === ''
+                          ? 'bg-slate-950 text-white border-2 border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-sm'
+                          : 'surface-subcard border hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-900 dark:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                          value === ''
+                            ? 'bg-white text-slate-950 dark:bg-slate-950 dark:text-white'
+                            : 'bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300'
+                        }`}>
+                          <User className="w-4 h-4 stroke-[1.35]" />
+                        </div>
+                        <span className="text-xs font-bold truncate">
+                          {noneLabel || (lang === 'bn' ? 'কোনো গ্রাহক নয়' : 'None')}
+                        </span>
+                      </div>
+                      {value === '' && <Check className="w-4 h-4 stroke-[1.75] shrink-0" />}
+                    </button>
+                  )}
+
+                  {filteredCustomers.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {lang === 'bn' ? 'কোনো গ্রাহক পাওয়া যায়নি' : 'No matching customers found'}
+                    </div>
+                  ) : (
+                    filteredCustomers.map((c) => {
+                      const isSelected = value === c.id;
+                      const isDisabled = Boolean(disabledCustomerIds?.has(c.id));
+                      const initial = c.name.trim().charAt(0).toUpperCase() || 'C';
+                      const hasPhoto = Boolean(c.photoUrl && !brokenPhotoIds.has(c.id));
+                      const isDue = (c.outstandingDue || 0) > 0;
+                      const isOverpaid = (c.outstandingDue || 0) < 0;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={isDisabled}
+                          onClick={() => {
+                            if (isDisabled) return;
+                            triggerHaptic('single');
+                            onChange(c.id);
+                            setIsOpen(false);
+                          }}
+                          className={`w-full p-3.5 rounded-2xl transition-all duration-150 flex items-center justify-between gap-3 text-left ${
+                            isDisabled
+                              ? 'opacity-45 cursor-not-allowed surface-subcard border'
+                              : isSelected
+                              ? 'bg-slate-950 text-white border-2 border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-sm cursor-pointer active:scale-[0.98]'
+                              : 'surface-subcard border hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-900 dark:text-white cursor-pointer active:scale-[0.98]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {hasPhoto ? (
+                              <div className={`w-9 h-9 p-[1.5px] rounded-full shrink-0 box-border overflow-hidden ${
+                                isSelected ? 'ring-2 ring-white/80 dark:ring-slate-950/80' : 'contact-avatar-ring'
+                              }`}>
+                                <img
+                                  src={c.photoUrl!}
+                                  alt={c.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  onError={() => markPhotoBroken(c.id)}
+                                  className="w-full h-full rounded-full object-cover block"
+                                  draggable={false}
+                                />
+                              </div>
+                            ) : (
+                              <div className={`w-9 h-9 rounded-full flex items-center justify-center font-display font-bold text-xs shrink-0 ${
+                                isSelected
+                                  ? 'bg-white text-slate-950 dark:bg-slate-950 dark:text-white'
+                                  : isDue
+                                  ? 'bg-ledger-red-subtle text-ledger-red'
+                                  : isOverpaid
+                                  ? 'bg-ledger-green-subtle text-ledger-green'
+                                  : 'bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200'
+                              }`}>
+                                {c.accountType === 'credit_card' ? <CreditCard className="w-4 h-4 stroke-[1.25]" /> : initial}
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                                <span className="truncate">{c.name}</span>
+                                {isDisabled && disabledBadgeText && (
+                                  <span className="text-[10px] font-semibold opacity-80 shrink-0">
+                                    · {disabledBadgeText}
+                                  </span>
+                                )}
+                              </div>
+                              <div className={`text-[11px] font-mono truncate mt-0.5 ${isSelected ? 'text-white/75 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'}`}>
+                                {c.phone ? cleanBangladeshiPhone(c.phone) : (lang === 'bn' ? 'নম্বর নেই' : 'No phone')}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`font-mono text-xs font-bold tabular-nums ${
+                              isSelected
+                                ? 'text-white dark:text-slate-950'
+                                : isDue
+                                ? 'text-ledger-red'
+                                : isOverpaid
+                                ? 'text-ledger-green'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}>
+                              {currencySymbol}{formatNumber(c.outstandingDue || 0, lang)}
+                            </span>
+                            {isSelected && <Check className="w-4 h-4 stroke-[1.75]" />}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2.5 bg-white/40 dark:bg-white/[0.02] shrink-0">
+                  <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                    {formatNumber(filteredCustomers.length, lang)} {lang === 'bn' ? 'জন গ্রাহক' : (filteredCustomers.length === 1 ? 'customer' : 'customers')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tick');
+                      setIsOpen(false);
+                    }}
+                    className="px-4 py-2 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.1] dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                  >
+                    {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+                  </button>
+                </div>
+              </motion.div>
             </div>
-          </div>
-        )}
+          )}
+        </AnimatePresence>
       </ModalPortal>
     </>
   );

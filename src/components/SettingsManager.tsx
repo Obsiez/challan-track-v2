@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Customer, UserSettings, ImportProgress, Transaction, UserTagConfig } from '../types';
 import { 
-  Moon, Sun, Cloud, Download, Upload, LogOut, CheckCircle2, Languages, AlertTriangle, X, RotateCcw, Trash2, Contrast, Clock, RefreshCw, Palette, Check, Pipette, Fingerprint, Archive, Lock, FileSpreadsheet, Sliders, Minus, Plus, Keyboard, Vibrate, MoveHorizontal, Volume2, Search, SquarePen, Bell, GraphStar, ChartPie, Grid2X2, Gauge, ChevronRight
+  Moon, Sun, Cloud, Download, Upload, LogOut, CheckCircle2, Languages, AlertTriangle, X, RotateCcw, Trash2, Contrast, Clock, RefreshCw, Palette, Check, Pipette, Fingerprint, Archive, Lock, FileSpreadsheet, Sliders, Minus, Plus, Keyboard, Vibrate, MoveHorizontal, Volume2, Search, SquarePen, Bell, GraphStar, ChartPie, Grid2X2, Gauge, ChevronRight, BadgeEuro
 } from 'lucide-react';
+import { CURRENCY_OPTIONS, setSavedCurrencyCode, useCurrency } from '../lib/currency';
 import { isPhoneticSearchEnabled, setPhoneticSearchEnabled } from '../lib/phonetics';
 import {
   PRESET_ACCENTS,
@@ -111,6 +112,7 @@ const SettingsManager = React.memo(function SettingsManager({
   const resolvedUpdateAutoMerge = updateStatementAutoMerge || onUpdateStatementAutoMerge;
   const resolvedExportArchived = exportArchivedStatements || onExportArchivedStatements;
   const t = translations[lang];
+  const { code: currencyCode, symbol: currencySymbol } = useCurrency();
   const storeTagConfig = useTagConfig();
   const effectiveTagConfig = tagConfig || storeTagConfig || DEFAULT_TAG_CONFIG;
   const [showManageTagsModal, setShowManageTagsModal] = useState(false);
@@ -787,6 +789,38 @@ const SettingsManager = React.memo(function SettingsManager({
                   <span className="text-sm font-bold block">{t.bangla}</span>
                   <span className="text-[11px] opacity-65 block mt-0.5">বাংলা সংস্করণ</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Currency Symbol Switcher */}
+            <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+              <h2 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2 shrink-0">
+                <BadgeEuro className="w-4 h-4 stroke-[1.25]" />
+                <span>{lang === 'bn' ? 'মুদ্রা' : 'Currency'}</span>
+              </h2>
+
+              <div className="inline-flex items-center gap-0.5 p-1 rounded-full bg-slate-900/[0.045] dark:bg-white/[0.05] border border-slate-900/[0.07] dark:border-white/[0.07]">
+                {CURRENCY_OPTIONS.map((cur) => {
+                  const isSelected = currencyCode === cur.code;
+                  return (
+                    <button
+                      key={cur.code}
+                      type="button"
+                      title={`${cur.code} · ${lang === 'bn' ? cur.nameBn : cur.nameEn}`}
+                      onClick={() => {
+                        triggerHaptic('single');
+                        setSavedCurrencyCode(cur.code);
+                      }}
+                      className={`h-7 min-w-[2.1rem] px-2 rounded-full text-xs font-display font-bold transition-all cursor-pointer touch-press flex items-center justify-center ${
+                        isSelected
+                          ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {cur.symbol}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1894,7 +1928,7 @@ const SettingsManager = React.memo(function SettingsManager({
                                 ? 'text-ledger-green'
                                 : 'text-slate-500'
                           }`}>
-                            ৳ {formatNumber(c.outstandingDue || 0, lang)}
+                            {currencySymbol} {formatNumber(c.outstandingDue || 0, lang)}
                           </div>
                         </div>
 
@@ -2012,7 +2046,7 @@ const SettingsManager = React.memo(function SettingsManager({
                     }`}>
                       {confirmAction.customer.outstandingDue === 0
                         ? (lang === 'bn' ? 'পরিশোধিত' : 'Settled')
-                        : `৳ ${formatNumber(confirmAction.customer.outstandingDue, lang)}`}
+                        : `${currencySymbol} ${formatNumber(confirmAction.customer.outstandingDue, lang)}`}
                     </span>
                   </div>
                 </div>

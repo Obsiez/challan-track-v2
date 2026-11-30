@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { triggerHaptic } from '../lib/haptics';
 import { translations, Language, formatNumber, formatIndianNumberString } from '../lib/translations';
+import { useCurrency } from '../lib/currency';
 import { toast } from 'sonner';
 import { StaggerReveal, SpotlightCard, CircularGauge } from './MotionPrimitives';
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
@@ -91,6 +92,7 @@ export default function GoalsManager({
   lang
 }: GoalsManagerProps) {
   const t = translations[lang];
+  const { symbol: currencySymbol } = useCurrency();
 
   const pendingHistoryPopsRef = useRef<number>(0);
 
@@ -839,8 +841,8 @@ export default function GoalsManager({
       if (amt > curBalance) {
         toast.error(
           lang === 'bn' 
-            ? `উত্তোলনের পরিমাণ বর্তমান জমার (৳${formatNumber(curBalance, 'bn')}) চেয়ে বেশি হতে পারে না` 
-            : `Withdrawal amount cannot exceed current balance (৳${formatNumber(curBalance, 'en')})`
+            ? `উত্তোলনের পরিমাণ বর্তমান জমার (${currencySymbol}${formatNumber(curBalance, 'bn')}) চেয়ে বেশি হতে পারে না` 
+            : `Withdrawal amount cannot exceed current balance (${currencySymbol}${formatNumber(curBalance, 'en')})`
         );
         return;
       }
@@ -1056,7 +1058,7 @@ export default function GoalsManager({
                             : (isSavings ? t.savings : t.deposit)}
                           {' · '}
                           <span className="text-slate-500 dark:text-slate-400">
-                            {goal.installmentAmount ? `৳${formatNumber(goal.installmentAmount, lang)} ` : ''}
+                            {goal.installmentAmount ? `${currencySymbol}${formatNumber(goal.installmentAmount, lang)} ` : ''}
                             {goal.frequency === 'daily' && t.daily}
                             {goal.frequency === 'weekly' && t.weekly}
                             {goal.frequency === 'monthly' && t.monthly}
@@ -1105,7 +1107,7 @@ export default function GoalsManager({
                     {isFlexible ? (
                       <>
                         <span className="font-display text-xl font-bold text-slate-950 dark:text-white tabular-nums tracking-tight">
-                          ৳{formatNumber(goal.savedAmount || 0, lang)}
+                          {currencySymbol}{formatNumber(goal.savedAmount || 0, lang)}
                         </span>
                         <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                           {formatNumber(goal.contributions?.length || 0, lang)} {lang === 'bn' ? 'টি লেনদেন' : 'entries'}
@@ -1114,10 +1116,10 @@ export default function GoalsManager({
                     ) : (
                       <>
                         <span className="font-display text-xl font-bold text-slate-950 dark:text-white tabular-nums tracking-tight">
-                          ৳{formatNumber(goal.savedAmount || 0, lang)}
+                          {currencySymbol}{formatNumber(goal.savedAmount || 0, lang)}
                         </span>
                         <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          / ৳{formatNumber(goal.targetAmount, lang)}
+                          / {currencySymbol}{formatNumber(goal.targetAmount, lang)}
                         </span>
                       </>
                     )}
@@ -1339,7 +1341,7 @@ export default function GoalsManager({
                         ? 'text-slate-300 dark:text-slate-700'
                         : 'text-slate-400 dark:text-slate-500'
                     }`}>
-                      ৳
+                      {currencySymbol}
                     </span>
                     <input
                       type="text"
@@ -1561,10 +1563,10 @@ export default function GoalsManager({
                     {emiPreview && (
                       <div className="p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-2xl space-y-1.5 font-mono">
                         <div className="flex justify-between items-center text-xs font-semibold text-slate-900 dark:text-white">
-                          <span>{lang === 'bn' ? 'মূল আসল' : 'Principal'}: ৳{formatNumber(emiPreview.principal, lang)}</span>
+                          <span>{lang === 'bn' ? 'মূল আসল' : 'Principal'}: {currencySymbol}{formatNumber(emiPreview.principal, lang)}</span>
                           {emiPreview.interest > 0 && (
                             <span className="text-rose-600 dark:text-rose-400">
-                              +{lang === 'bn' ? 'সুদ' : 'Fee'}: ৳{formatNumber(emiPreview.interest, lang)}
+                              +{lang === 'bn' ? 'সুদ' : 'Fee'}: {currencySymbol}{formatNumber(emiPreview.interest, lang)}
                             </span>
                           )}
                         </div>
@@ -1573,7 +1575,7 @@ export default function GoalsManager({
                             {lang === 'bn' ? 'স্বয়ংক্রিয় কিস্তি' : 'Auto Installment'}:
                           </span>
                           <span className="text-sm font-black text-rose-600 dark:text-rose-400">
-                            ৳{formatNumber(emiPreview.emi, lang)} / {frequency === 'monthly' ? t.monthly : frequency === 'weekly' ? t.weekly : t.daily}
+                            {currencySymbol}{formatNumber(emiPreview.emi, lang)} / {frequency === 'monthly' ? t.monthly : frequency === 'weekly' ? t.weekly : t.daily}
                           </span>
                         </div>
                       </div>
@@ -1587,7 +1589,7 @@ export default function GoalsManager({
                       <span className={`${glassLabelCls} block`}>{t.installmentAmount}</span>
                       <div className="relative">
                         <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400 select-none pointer-events-none">
-                          ৳
+                          {currencySymbol}
                         </span>
                         <input
                           type="text"
@@ -1776,7 +1778,7 @@ export default function GoalsManager({
                           {lang === 'bn' ? 'ব্যালেন্স' : 'Balance'}
                         </span>
                         <span className="text-sm sm:text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">
-                          ৳{formatNumber(selectedGoal.savedAmount || 0, lang)}
+                          {currencySymbol}{formatNumber(selectedGoal.savedAmount || 0, lang)}
                         </span>
                       </div>
                       <div className="px-2">
@@ -1784,7 +1786,7 @@ export default function GoalsManager({
                           {lang === 'bn' ? 'মোট জমা' : 'Total In'}
                         </span>
                         <span className="text-sm sm:text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">
-                          +৳{formatNumber((selectedGoal.contributions || []).filter(c => c.type !== 'withdrawal').reduce((sum, c) => sum + (c.amount || 0), 0), lang)}
+                          +{currencySymbol}{formatNumber((selectedGoal.contributions || []).filter(c => c.type !== 'withdrawal').reduce((sum, c) => sum + (c.amount || 0), 0), lang)}
                         </span>
                       </div>
                       <div className="px-2">
@@ -1792,7 +1794,7 @@ export default function GoalsManager({
                           {lang === 'bn' ? 'মোট উত্তোলন' : 'Total Out'}
                         </span>
                         <span className="text-sm sm:text-base font-bold font-mono text-rose-600 dark:text-rose-400 mt-0.5 block truncate">
-                          -৳{formatNumber((selectedGoal.contributions || []).filter(c => c.type === 'withdrawal').reduce((sum, c) => sum + (c.amount || 0), 0), lang)}
+                          -{currencySymbol}{formatNumber((selectedGoal.contributions || []).filter(c => c.type === 'withdrawal').reduce((sum, c) => sum + (c.amount || 0), 0), lang)}
                         </span>
                       </div>
                     </div>
@@ -1813,17 +1815,17 @@ export default function GoalsManager({
                         <span className={lang === 'bn' ? 'text-[10px] font-bold tracking-normal text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>
                           {lang === 'bn' ? 'টার্গেট' : 'Target'}
                         </span>
-                        <span className="text-sm sm:text-base font-bold font-mono text-slate-950 dark:text-white mt-0.5 block truncate">৳{formatNumber(selectedGoal.targetAmount, lang)}</span>
+                        <span className="text-sm sm:text-base font-bold font-mono text-slate-950 dark:text-white mt-0.5 block truncate">{currencySymbol}{formatNumber(selectedGoal.targetAmount, lang)}</span>
                       </div>
                       <div className="px-2">
                         <span className={lang === 'bn' ? 'text-[10px] font-bold tracking-normal text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>
                           {lang === 'bn' ? 'জমা' : 'Saved'}
                         </span>
-                        <span className="text-sm sm:text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">৳{formatNumber(selectedGoal.savedAmount || 0, lang)}</span>
+                        <span className="text-sm sm:text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block truncate">{currencySymbol}{formatNumber(selectedGoal.savedAmount || 0, lang)}</span>
                       </div>
                       <div className="px-2">
                         <span className={lang === 'bn' ? 'text-[10px] font-bold tracking-normal text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>{t.remaining}</span>
-                        <span className="text-sm sm:text-base font-bold font-mono text-rose-600 dark:text-rose-400 mt-0.5 block truncate">৳{formatNumber(Math.max(0, selectedGoal.targetAmount - (selectedGoal.savedAmount || 0)), lang)}</span>
+                        <span className="text-sm sm:text-base font-bold font-mono text-rose-600 dark:text-rose-400 mt-0.5 block truncate">{currencySymbol}{formatNumber(Math.max(0, selectedGoal.targetAmount - (selectedGoal.savedAmount || 0)), lang)}</span>
                       </div>
                     </div>
 
@@ -1839,7 +1841,7 @@ export default function GoalsManager({
                         </span>
                         {selectedGoal.installmentAmount && selectedGoal.installmentAmount > 0 && (
                           <span className="text-slate-600 dark:text-slate-300 text-[11px] font-bold font-mono">
-                            ৳{formatNumber(selectedGoal.installmentAmount, lang)} / {selectedGoal.frequency === 'daily' ? t.daily : selectedGoal.frequency === 'weekly' ? t.weekly : selectedGoal.frequency === 'monthly' ? t.monthly : t.flexible}
+                            {currencySymbol}{formatNumber(selectedGoal.installmentAmount, lang)} / {selectedGoal.frequency === 'daily' ? t.daily : selectedGoal.frequency === 'weekly' ? t.weekly : selectedGoal.frequency === 'monthly' ? t.monthly : t.flexible}
                           </span>
                         )}
                       </div>
@@ -1988,7 +1990,7 @@ export default function GoalsManager({
                     </div>
                     <div className="flex items-center gap-2 shrink-0 ml-2">
                       <span className="text-xs font-bold font-mono text-slate-600 dark:text-slate-300">
-                        ৳{formatNumber(selectedGoalEmiDetails.principal, lang)}
+                        {currencySymbol}{formatNumber(selectedGoalEmiDetails.principal, lang)}
                       </span>
                       <ChevronDown
                         className={`w-4 h-4 text-slate-500 transition-transform duration-200 stroke-[1.25] ${
@@ -2006,7 +2008,7 @@ export default function GoalsManager({
                             {lang === 'bn' ? 'মূল পরিমাণ' : 'Principal Amount'}
                           </span>
                           <span className="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5 block">
-                            ৳{formatNumber(selectedGoalEmiDetails.principal, lang)}
+                            {currencySymbol}{formatNumber(selectedGoalEmiDetails.principal, lang)}
                           </span>
                         </div>
 
@@ -2016,7 +2018,7 @@ export default function GoalsManager({
                           </span>
                           <span className="text-xs font-bold font-mono text-rose-600 dark:text-rose-400 mt-0.5 block">
                             {selectedGoalEmiDetails.interestAmount > 0
-                              ? `+৳${formatNumber(selectedGoalEmiDetails.interestAmount, lang)}${selectedGoalEmiDetails.interestRate ? ` (${selectedGoalEmiDetails.interestRate}%)` : ''}`
+                              ? `+${currencySymbol}${formatNumber(selectedGoalEmiDetails.interestAmount, lang)}${selectedGoalEmiDetails.interestRate ? ` (${selectedGoalEmiDetails.interestRate}%)` : ''}`
                               : (lang === 'bn' ? '০% (ফি প্রযোজ্য নয়)' : '0% (No Fee)')}
                           </span>
                         </div>
@@ -2026,7 +2028,7 @@ export default function GoalsManager({
                             {lang === 'bn' ? 'প্রতি কিস্তি' : 'Installment Rate'}
                           </span>
                           <span className="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5 block">
-                            ৳{formatNumber(selectedGoal.installmentAmount || Math.ceil(selectedGoal.targetAmount / (selectedGoalEmiDetails.tenure || 1)), lang)}
+                            {currencySymbol}{formatNumber(selectedGoal.installmentAmount || Math.ceil(selectedGoal.targetAmount / (selectedGoalEmiDetails.tenure || 1)), lang)}
                           </span>
                         </div>
 
@@ -2035,7 +2037,7 @@ export default function GoalsManager({
                             {lang === 'bn' ? 'মোট প্রদেয়' : 'Total Payable'}
                           </span>
                           <span className="text-xs font-bold font-mono text-slate-900 dark:text-white mt-0.5 block">
-                            ৳{formatNumber(selectedGoal.targetAmount, lang)}
+                            {currencySymbol}{formatNumber(selectedGoal.targetAmount, lang)}
                           </span>
                         </div>
                       </div>
@@ -2122,7 +2124,7 @@ export default function GoalsManager({
                         </label>
                         <div className="relative">
                           <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lg font-display font-light text-slate-400 select-none pointer-events-none">
-                            ৳
+                            {currencySymbol}
                           </span>
                           <input
                             ref={installmentInputRef}
@@ -2148,7 +2150,7 @@ export default function GoalsManager({
                             className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 pt-1 cursor-pointer"
                           >
                             <span>
-                              {lang === 'bn' ? 'সর্বোচ্চ ব্যালেন্স তুলুন' : 'Withdraw Full Balance'} (৳{formatNumber(selectedGoal.savedAmount || 0, lang)})
+                              {lang === 'bn' ? 'সর্বোচ্চ ব্যালেন্স তুলুন' : 'Withdraw Full Balance'} ({currencySymbol}{formatNumber(selectedGoal.savedAmount || 0, lang)})
                             </span>
                           </button>
                         ) : selectedGoal.installmentAmount && selectedGoal.installmentAmount > 0 ? (
@@ -2185,7 +2187,7 @@ export default function GoalsManager({
                                   {isRegularFilled && <Check className="w-3 h-3 stroke-[2.5]" />}
                                 </span>
                                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200 select-none">
-                                  {lang === 'bn' ? 'নির্ধারিত কিস্তি বসান' : 'Fill regular installment'} (৳{formatNumber(regularAmount, lang)})
+                                  {lang === 'bn' ? 'নির্ধারিত কিস্তি বসান' : 'Fill regular installment'} ({currencySymbol}{formatNumber(regularAmount, lang)})
                                 </span>
                               </label>
                             );
@@ -2321,7 +2323,7 @@ export default function GoalsManager({
                                   ? 'text-rose-600 dark:text-rose-400'
                                   : 'text-emerald-600 dark:text-emerald-400'
                               }`}>
-                                {isWithdrawal ? `-৳${formatNumber(c.amount, lang)}` : `+৳${formatNumber(c.amount, lang)}`}
+                                {isWithdrawal ? `-${currencySymbol}${formatNumber(c.amount, lang)}` : `+${currencySymbol}${formatNumber(c.amount, lang)}`}
                               </span>
                               <div className="flex items-center gap-0.5 pl-1.5 border-l border-slate-900/[0.07] dark:border-white/[0.08]">
                                 {editGoalContribution && (
@@ -2417,11 +2419,11 @@ export default function GoalsManager({
                 </div>
                 <div className="flex justify-between items-baseline">
                   <span className={glassLabelCls}>{lang === 'bn' ? 'লক্ষ্যমাত্রা' : 'Target'}</span>
-                  <span className="font-bold font-mono text-slate-900 dark:text-white">৳ {formatNumber(selectedGoal.targetAmount, lang)}</span>
+                  <span className="font-bold font-mono text-slate-900 dark:text-white">{currencySymbol} {formatNumber(selectedGoal.targetAmount, lang)}</span>
                 </div>
                 <div className="flex justify-between items-baseline">
                   <span className={glassLabelCls}>{lang === 'bn' ? 'জমা হয়েছে' : 'Saved'}</span>
-                  <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">৳ {formatNumber(selectedGoal.savedAmount || 0, lang)}</span>
+                  <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">{currencySymbol} {formatNumber(selectedGoal.savedAmount || 0, lang)}</span>
                 </div>
               </div>
             </div>
@@ -2488,7 +2490,7 @@ export default function GoalsManager({
                 </div>
                 <div className="flex justify-between items-baseline">
                   <span className={glassLabelCls}>{lang === 'bn' ? 'লক্ষ্যমাত্রা' : 'Target'}</span>
-                  <span className="font-bold font-mono text-slate-900 dark:text-white">৳ {formatNumber(selectedGoal.targetAmount, lang)}</span>
+                  <span className="font-bold font-mono text-slate-900 dark:text-white">{currencySymbol} {formatNumber(selectedGoal.targetAmount, lang)}</span>
                 </div>
               </div>
             </div>
@@ -2555,7 +2557,7 @@ export default function GoalsManager({
                 </div>
                 <div className="flex justify-between items-baseline">
                   <span className={glassLabelCls}>{lang === 'bn' ? 'লক্ষ্যমাত্রা' : 'Target'}</span>
-                  <span className="font-bold font-mono text-slate-900 dark:text-white">৳ {formatNumber(selectedGoal.targetAmount, lang)}</span>
+                  <span className="font-bold font-mono text-slate-900 dark:text-white">{currencySymbol} {formatNumber(selectedGoal.targetAmount, lang)}</span>
                 </div>
               </div>
             </div>
@@ -2634,7 +2636,7 @@ export default function GoalsManager({
                     {lang === 'bn' ? 'কিস্তির পরিমাণ' : 'Installment Amount'}
                   </span>
                   <span className="text-base font-bold font-mono text-slate-950 dark:text-white">
-                    ৳{formatNumber(emiReminderGoal.installmentAmount || emiReminderGoal.targetAmount, lang)}
+                    {currencySymbol}{formatNumber(emiReminderGoal.installmentAmount || emiReminderGoal.targetAmount, lang)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -2770,7 +2772,7 @@ export default function GoalsManager({
             <form onSubmit={handleSaveEditContribution} className="space-y-3.5">
               <div>
                 <label className={`${glassLabelCls} block mb-1.5`}>
-                  {lang === 'bn' ? 'জমার পরিমাণ (৳)' : 'Deposit Amount (৳)'} *
+                  {lang === 'bn' ? `জমার পরিমাণ (${currencySymbol})` : `Deposit Amount (${currencySymbol})`} *
                 </label>
                 <input
                   type="text"
@@ -2858,7 +2860,7 @@ export default function GoalsManager({
               <div className="bg-slate-900/[0.03] dark:bg-white/[0.04] border border-slate-900/[0.07] dark:border-white/[0.08] rounded-2xl p-3.5 text-left space-y-1.5 mt-3 text-xs">
                 <div className="flex justify-between items-baseline">
                   <span className={glassLabelCls}>{lang === 'bn' ? 'পরিমাণ' : 'Amount'}</span>
-                  <span className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400">৳ {formatNumber(deletingContribution.amount, lang)}</span>
+                  <span className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400">{currencySymbol} {formatNumber(deletingContribution.amount, lang)}</span>
                 </div>
                 <div className="flex justify-between items-baseline">
                   <span className={glassLabelCls}>{lang === 'bn' ? 'বিবরণ' : 'Note'}</span>

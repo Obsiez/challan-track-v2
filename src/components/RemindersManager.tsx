@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { translations, formatNumber, Language } from '../lib/translations';
+import { useCurrency } from '../lib/currency';
 import { triggerHaptic } from '../lib/haptics';
 import { toast } from 'sonner';
 import { showNotification } from '../lib/notifications';
@@ -54,6 +55,7 @@ export default function RemindersManager({
   lang
 }: RemindersManagerProps) {
   const t = translations[lang];
+  const { symbol: currencySymbol } = useCurrency();
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [reminderCategory, setReminderCategory] = useState<'customer' | 'emi'>('customer');
@@ -221,7 +223,7 @@ export default function RemindersManager({
   const triggerDemoAlert = () => {
     const randomPick = currentActiveReminders[0] || {
       customerName: lang === 'bn' ? 'ওয়াহিদ জামান' : 'Wahid Zaman',
-      notes: lang === 'bn' ? 'বকেয়া ১২০০ টাকা পরিশোধের ফলো-আপ।' : 'Follow up on ৳1,200 pending due.'
+      notes: lang === 'bn' ? 'বকেয়া ১২০০ টাকা পরিশোধের ফলো-আপ।' : `Follow up on ${currencySymbol}1,200 pending due.`
     };
 
     const message = `${lang === 'bn' ? 'খাতা রিমাইন্ডার' : 'LEDGER REMINDER'}: ${randomPick.customerName}! ${lang === 'bn' ? 'নোট' : 'Note'}: "${randomPick.notes}"`;
@@ -504,7 +506,7 @@ export default function RemindersManager({
                             return {
                               value: g.id,
                               label: g.title,
-                              sublabel: `${g.type === 'deposit' ? 'EMI' : 'Savings'} · ৳${formatNumber(g.installmentAmount || g.targetAmount, lang)}${hasActive ? (lang === 'bn' ? ' — ইতিমধ্যে সক্রিয়' : ' — Already set') : ''}`,
+                              sublabel: `${g.type === 'deposit' ? 'EMI' : 'Savings'} · ${currencySymbol}${formatNumber(g.installmentAmount || g.targetAmount, lang)}${hasActive ? (lang === 'bn' ? ' — ইতিমধ্যে সক্রিয়' : ' — Already set') : ''}`,
                               disabled: hasActive
                             };
                           })
@@ -546,7 +548,7 @@ export default function RemindersManager({
 
                   <div className="space-y-1.5">
                     <label className={`${labelCls} block`}>
-                      {lang === 'bn' ? 'কিস্তির পরিমাণ (৳)' : 'Installment Amount (৳)'}
+                      {lang === 'bn' ? `কিস্তির পরিমাণ (${currencySymbol})` : `Installment Amount (${currencySymbol})`}
                     </label>
                     <input
                       type="number"
@@ -711,7 +713,7 @@ export default function RemindersManager({
 
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                           {rem.notes || (isEmi ? (lang === 'bn' ? 'মাসিক কিস্তি পরিশোধ' : 'Monthly installment payment') : t.contactRegardingDue)}
-                          {rem.installmentAmount ? ` · ৳${formatNumber(rem.installmentAmount, lang)}` : ''}
+                          {rem.installmentAmount ? ` · ${currencySymbol}${formatNumber(rem.installmentAmount, lang)}` : ''}
                         </p>
 
                         <div className={`flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 ${lang === 'bn' ? 'tracking-normal font-medium' : 'font-mono'} flex-wrap`}>

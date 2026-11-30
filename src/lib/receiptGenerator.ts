@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { jsPDF } from 'jspdf';
 import { Customer, Transaction } from '../types';
 import { Language, formatNumber } from './translations';
+import { getCurrencySymbol } from './currency';
 import { getTagMeta, TagMeta } from './tagSystem';
 
 function parseTxDate(raw: any): Date {
@@ -346,6 +347,7 @@ export async function generateReceiptPng(
       };
 
   const customerName = customer?.name?.trim() || (lang === 'bn' ? 'সম্মানিত গ্রাহক' : 'Valued Customer');
+  const currencySymbol = getCurrencySymbol();
   const customerPhone = customer?.phone?.trim() || (lang === 'bn' ? 'প্রযোজ্য নয়' : 'N/A');
   const outstandingDue = typeof customer?.outstandingDue === 'number' && !isNaN(customer.outstandingDue)
     ? customer.outstandingDue
@@ -542,7 +544,7 @@ export async function generateReceiptPng(
   ctx.textAlign = 'right';
   ctx.fillStyle = colors.textValue;
   ctx.font = fontStack(9.5, 'bold');
-  ctx.fillText(`৳ ${safeFormatNumber(openingBalance, lang)}`, width - padX, curY + 11);
+  ctx.fillText(`${currencySymbol} ${safeFormatNumber(openingBalance, lang)}`, width - padX, curY + 11);
 
   curY += 24;
   drawDashedLine(ctx, curY, padX, width - padX, colors.dashedLine);
@@ -580,7 +582,7 @@ export async function generateReceiptPng(
       const isTxDue = tx.type === 'due';
       const typeLabel = isTxDue ? (lang === 'bn' ? 'বকেয়া' : 'DUE') : (lang === 'bn' ? 'জমা' : 'PAID');
       const sign = isTxDue ? '+' : '-';
-      const amountStr = `${sign} ৳${safeFormatNumber(tx.amount, lang)}`;
+      const amountStr = `${sign} ${currencySymbol}${safeFormatNumber(tx.amount, lang)}`;
       const tagMeta = rowTagMetas[idx];
       const hasDesc = !!tx.description?.trim();
       const showSubLine = hasDesc || Boolean(tagMeta);
@@ -668,7 +670,7 @@ export async function generateReceiptPng(
   ctx.textAlign = 'right';
   ctx.fillStyle = colors.due;
   ctx.font = fontStack(9.5, 'bold');
-  ctx.fillText(`+ ৳${safeFormatNumber(periodDues, lang)}`, width - padX, curY + 11);
+  ctx.fillText(`+ ${currencySymbol}${safeFormatNumber(periodDues, lang)}`, width - padX, curY + 11);
 
   ctx.font = fontStack(9, 'normal');
   ctx.fillStyle = colors.textMuted;
@@ -677,7 +679,7 @@ export async function generateReceiptPng(
   ctx.textAlign = 'right';
   ctx.fillStyle = colors.paid;
   ctx.font = fontStack(9.5, 'bold');
-  ctx.fillText(`- ৳${safeFormatNumber(periodPayments, lang)}`, width - padX, curY + 26);
+  ctx.fillText(`- ${currencySymbol}${safeFormatNumber(periodPayments, lang)}`, width - padX, curY + 26);
 
   ctx.font = fontStack(9, '600');
   ctx.fillStyle = colors.textSecondary;
@@ -686,7 +688,7 @@ export async function generateReceiptPng(
   ctx.textAlign = 'right';
   ctx.fillStyle = netPeriodMovement >= 0 ? colors.due : colors.paid;
   ctx.font = fontStack(9.5, 'bold');
-  ctx.fillText(`${netPeriodMovement >= 0 ? '+' : '-'} ৳${safeFormatNumber(Math.abs(netPeriodMovement), lang)}`, width - padX, curY + 41);
+  ctx.fillText(`${netPeriodMovement >= 0 ? '+' : '-'} ${currencySymbol}${safeFormatNumber(Math.abs(netPeriodMovement), lang)}`, width - padX, curY + 41);
 
   curY += 52;
   drawDoubleLine(ctx, curY, padX, width - padX, colors.doubleLine);
@@ -708,8 +710,8 @@ export async function generateReceiptPng(
   }
 
   const balanceDisplay = isSettled
-    ? '৳ 0'
-    : `${outstandingDue < 0 ? '- ' : ''}৳ ${safeFormatNumber(Math.abs(outstandingDue), lang)}`;
+    ? `${currencySymbol} 0`
+    : `${outstandingDue < 0 ? '- ' : ''}${currencySymbol} ${safeFormatNumber(Math.abs(outstandingDue), lang)}`;
 
   ctx.textAlign = 'left';
   ctx.font = fontStack(9, 'bold');
@@ -871,6 +873,7 @@ export async function generateCreditCardStatementPdf(
   await ensureReceiptFontsLoaded();
 
   const isUnbilled = statementType === 'unbilled';
+  const currencySymbol = getCurrencySymbol();
   const customerName = customer?.name?.trim() || (lang === 'bn' ? 'ক্রেডিট কার্ড হিসাব' : 'Credit Card Account');
   const customerPhone = customer?.phone?.trim() || (lang === 'bn' ? 'প্রযোজ্য নয়' : 'N/A');
   const outstandingDue = typeof customer?.outstandingDue === 'number' && !isNaN(customer.outstandingDue)
@@ -1163,9 +1166,9 @@ export async function generateCreditCardStatementPdf(
 
     ctx.textAlign = 'right';
     ctx.font = fontMono(12, '600');
-    ctx.fillText(`৳${safeFormatNumber(openingOrCarryDue, lang)}`, padX + 340, rowY);
+    ctx.fillText(`${currencySymbol}${safeFormatNumber(openingOrCarryDue, lang)}`, padX + 340, rowY);
     ctx.font = fontMono(12, 'bold');
-    ctx.fillText(`৳${safeFormatNumber(statementBalance, lang)}`, rightX, rowY);
+    ctx.fillText(`${currencySymbol}${safeFormatNumber(statementBalance, lang)}`, rightX, rowY);
 
     drawRule(ctx, rowY + 13, hairline, 0.75);
 
@@ -1270,7 +1273,7 @@ export async function generateCreditCardStatementPdf(
       });
 
       // Amount (Geist Mono)
-      const amountPrefix = isDue ? '-৳' : '৳';
+      const amountPrefix = isDue ? `-${currencySymbol}` : currencySymbol;
       const amountStr = `${amountPrefix}${safeFormatNumber(tx.amount, lang)}`;
       ctx.textAlign = 'right';
       ctx.font = fontMono(10, '500');
@@ -1279,7 +1282,7 @@ export async function generateCreditCardStatementPdf(
 
       // Fees (Geist Mono)
       ctx.fillStyle = inkSecondary;
-      ctx.fillText('৳0.00', colFeesX, baselineY);
+      ctx.fillText(`${currencySymbol}0.00`, colFeesX, baselineY);
 
       // Total (Geist Mono)
       ctx.font = fontMono(10, '600');
@@ -1305,9 +1308,9 @@ export async function generateCreditCardStatementPdf(
     ctx.textAlign = 'right';
     ctx.font = fontMono(10.25, 'bold');
     ctx.fillStyle = inkPrimary;
-    ctx.fillText(`৳${safeFormatNumber(Math.abs(netAmount), lang)}`, colAmountX, curY);
-    ctx.fillText('৳0.00', colFeesX, curY);
-    ctx.fillText(`৳${safeFormatNumber(statementBalance, lang)}`, colTotalX, curY);
+    ctx.fillText(`${currencySymbol}${safeFormatNumber(Math.abs(netAmount), lang)}`, colAmountX, curY);
+    ctx.fillText(`${currencySymbol}0.00`, colFeesX, curY);
+    ctx.fillText(`${currencySymbol}${safeFormatNumber(statementBalance, lang)}`, colTotalX, curY);
 
     drawRule(ctx, curY + 10, hairline, 0.75);
   }
@@ -1394,16 +1397,16 @@ export async function generateCreditCardStatementPdf(
     `Account: ${customerName}${customerPhone !== 'N/A' ? ` (${customerPhone})` : ''}`,
     `Statement Date: ${generatedStr} | ${isUnbilled ? 'Next Billing' : 'Closed On'}: ${closedOnStr} | Billing Day: ${billingDay}`,
     `${isUnbilled ? 'Unbilled' : 'Billed'} Entries: ${sortedEntries.length}`,
-    `Total ${isUnbilled ? 'Unbilled' : 'Billed'} Debits: ৳${safeFormatNumber(totalStatementCharges, lang)}`,
-    `Total ${isUnbilled ? 'Unbilled' : 'Billed'} Credits: ৳${safeFormatNumber(totalStatementCredits, lang)}`,
-    `${isUnbilled ? 'Net Unbilled Due' : 'Unpaid Billed Due'}: ৳${safeFormatNumber(statementBalance, lang)}`,
-    `Total Card Balance: ${outstandingDue < 0 ? '-' : ''}৳${safeFormatNumber(Math.abs(outstandingDue), lang)}`,
+    `Total ${isUnbilled ? 'Unbilled' : 'Billed'} Debits: ${currencySymbol}${safeFormatNumber(totalStatementCharges, lang)}`,
+    `Total ${isUnbilled ? 'Unbilled' : 'Billed'} Credits: ${currencySymbol}${safeFormatNumber(totalStatementCredits, lang)}`,
+    `${isUnbilled ? 'Net Unbilled Due' : 'Unpaid Billed Due'}: ${currencySymbol}${safeFormatNumber(statementBalance, lang)}`,
+    `Total Card Balance: ${outstandingDue < 0 ? '-' : ''}${currencySymbol}${safeFormatNumber(Math.abs(outstandingDue), lang)}`,
     `----------------------------------------`,
     ...sortedEntries.map((tx) => {
       const d = parseTxDate(tx.date).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
       const sign = tx.type === 'due' ? '+' : '-';
       const desc = tx.description?.trim() || (tx.type === 'due' ? 'Card Charge' : 'Card Payment');
-      return `${d} | ${desc} | ${sign}৳${safeFormatNumber(tx.amount, lang)}`;
+      return `${d} | ${desc} | ${sign}${currencySymbol}${safeFormatNumber(tx.amount, lang)}`;
     }),
     `----------------------------------------`
   ];

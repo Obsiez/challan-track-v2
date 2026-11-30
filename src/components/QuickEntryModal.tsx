@@ -13,6 +13,9 @@ import { cleanBangladeshiPhone } from '../lib/phoneUtils';
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
 import LoadingSpinner from './LoadingSpinner';
 import { TagPickerBar, getTagDefaultDescription } from '../lib/tagSystem';
+import { useCurrency } from '../lib/currency';
+import { dismissCustomKeypad } from './CalculatorKeypad';
+import TransactionDatePicker, { getTodayDateStr, buildTransactionDateFromStr } from './TransactionDatePicker';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 
@@ -59,6 +62,7 @@ function QuickEntryModalInner({
   setHighlightedTxId = () => {}
 }: QuickEntryModalProps) {
  const t = translations[lang];
+  const { symbol: currencySymbol } = useCurrency();
 
   const submitBtnRef = React.useRef<HTMLButtonElement>(null);
   const formScrollRef = React.useRef<HTMLDivElement>(null);
@@ -102,6 +106,7 @@ function QuickEntryModalInner({
   const [amountInput, setAmountInput] = useState('');
   const [description, setDescription] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [txDateStr, setTxDateStr] = useState<string>(() => getTodayDateStr());
   const [paymentQuickFillIntent, setPaymentQuickFillIntent] = useState<'billed' | 'total' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -436,6 +441,8 @@ function QuickEntryModalInner({
       return;
     }
 
+    dismissCustomKeypad();
+
     if (!bypassDuplicateCheck && !hasShownDuplicateWarning) {
       const duplicate = getDuplicate();
       if (duplicate) {
@@ -518,7 +525,7 @@ function QuickEntryModalInner({
         type,
         amountVal,
         finalDescription,
-        new Date(),
+        buildTransactionDateFromStr(txDateStr),
         fallbackCustomer,
         selectedTag || undefined
       );
@@ -912,7 +919,7 @@ function QuickEntryModalInner({
               </span>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[20px] sm:text-[22px] font-display font-medium text-slate-400 dark:text-slate-500 select-none pointer-events-none">
-                  ৳
+                  {currencySymbol}
                 </span>
                 <input
                   type="text"
@@ -979,7 +986,7 @@ function QuickEntryModalInner({
                       {isChecked && <Check className="w-3 h-3 stroke-[2.5]" />}
                     </span>
                     <span className="text-xs font-bold text-amber-800 dark:text-amber-200 select-none">
-                      {lang === 'bn' ? 'পূর্ববর্তী মাসের বিল্ড বকেয়া পরিশোধ করুন' : "Pay billed (previous month's)"} (৳{formatNumber(creditCardBilledDue, lang)})
+                      {lang === 'bn' ? 'পূর্ববর্তী মাসের বিল্ড বকেয়া পরিশোধ করুন' : "Pay billed (previous month's)"} ({currencySymbol}{formatNumber(creditCardBilledDue, lang)})
                     </span>
                   </button>
                 );
@@ -1023,7 +1030,7 @@ function QuickEntryModalInner({
                     <span className="text-xs font-semibold text-slate-900 dark:text-white select-none">
                       {(currentCustomer as any).accountType === 'credit_card'
                         ? (lang === 'bn' ? 'সম্পূর্ণ কার্ড বিল পরিশোধ করুন' : 'Pay total card balance')
-                        : (lang === 'bn' ? 'সম্পূর্ণ বকেয়া পরিশোধ করুন' : 'Settle complete due')} (৳{formatNumber(targetDue, lang)})
+                        : (lang === 'bn' ? 'সম্পূর্ণ বকেয়া পরিশোধ করুন' : 'Settle complete due')} ({currencySymbol}{formatNumber(targetDue, lang)})
                     </span>
                   </button>
                 );
@@ -1077,6 +1084,13 @@ function QuickEntryModalInner({
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-900/[0.08] dark:border-white/[0.08] bg-slate-900/[0.03] dark:bg-white/[0.04] text-slate-950 dark:text-white font-medium text-sm focus:outline-none transition-colors"
               />
             </div>
+
+            {/* 5. Simple Transaction Date */}
+            <TransactionDatePicker
+              value={txDateStr}
+              onChange={setTxDateStr}
+              lang={lang}
+            />
           </div>
 
           {/* Sticky Bottom Confirm */}
@@ -1154,7 +1168,7 @@ function QuickEntryModalInner({
                   <span className={`text-sm font-bold tabular-nums font-mono ${
                     duplicateTxWarning.type === 'due' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
                   }`}>
-                    ৳ {formatNumber(duplicateTxWarning.amount, lang)}
+                    {currencySymbol} {formatNumber(duplicateTxWarning.amount, lang)}
                   </span>
                 </div>
               </div>

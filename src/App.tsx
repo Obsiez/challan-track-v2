@@ -40,6 +40,7 @@ import {
 import { AppShellSkeleton, DashboardSkeleton } from './components/AppSkeletonLoader';
 import { ViewTransition, usePrefersReducedMotion } from './components/MotionPrimitives';
 import { TagIcon } from './lib/tagSystem';
+import { useCurrency } from './lib/currency';
 import { showNotification } from './lib/notifications';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { Toaster, toast } from 'sonner';
@@ -1046,6 +1047,7 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
   }, [user]);
 
   const [selectedDailyDate, setSelectedDailyDate] = useState<Date>(new Date());
+  const { symbol: currencySymbol } = useCurrency();
 
  // Hook for full database state & synced offline storage
   const {
@@ -1128,8 +1130,8 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
           if (todaysCash > 0) {
             showNotification(lang === 'bn' ? 'আজকের নগদ আদায়' : 'Daily Cash Summary', {
               body: lang === 'bn' 
-                ? `আজকের মোট নগদ আদায়: ৳${formatNumber(todaysCash, 'bn')}` 
-                : `Total cash collected today: ৳${formatNumber(todaysCash, 'en')}`,
+                ? `আজকের মোট নগদ আদায়: ${currencySymbol}${formatNumber(todaysCash, 'bn')}` 
+                : `Total cash collected today: ${currencySymbol}${formatNumber(todaysCash, 'en')}`,
               icon: '/icon-192.png'
             });
             localStorage.setItem('last_cash_summary_date', todayStr);
@@ -1181,7 +1183,7 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
             const hoursPassed = (nowTime - lastNotifiedTime) / (1000 * 60 * 60);
 
             if (hoursPassed >= 2.5) {
-              const amountStr = rem.installmentAmount ? ` (৳${formatNumber(rem.installmentAmount, lang)})` : '';
+              const amountStr = rem.installmentAmount ? ` (${currencySymbol}${formatNumber(rem.installmentAmount, lang)})` : '';
               let bodyText = '';
               if (diffDays === 0) {
                 bodyText = lang === 'bn' 
@@ -2305,7 +2307,7 @@ updateSettings={updateSettings}
                 {lang === 'bn' ? 'মোট বকেয়া' : 'Total Dues'}
               </div>
               <div className="text-lg sm:text-xl font-display font-bold text-ledger-red tabular-nums">
-                +৳ {formatNumber(dailyTotals.dues, lang)}
+                +{currencySymbol} {formatNumber(dailyTotals.dues, lang)}
               </div>
             </div>
             <div className="space-y-1">
@@ -2313,7 +2315,7 @@ updateSettings={updateSettings}
                 {lang === 'bn' ? 'মোট আদায়' : 'Total Got'}
               </div>
               <div className="text-lg sm:text-xl font-display font-bold text-ledger-green tabular-nums">
-                -৳ {formatNumber(dailyTotals.got, lang)}
+                -{currencySymbol} {formatNumber(dailyTotals.got, lang)}
               </div>
             </div>
             <div className="space-y-1">
@@ -2381,7 +2383,7 @@ updateSettings={updateSettings}
                       <div className={`font-bold text-base sm:text-lg tabular-nums font-mono ${
                         tx.type === 'due' ? 'text-ledger-red' : 'text-ledger-green'
                       }`}>
-                        {tx.type === 'due' ? '+' : '-'} ৳{formatNumber(tx.amount, lang)}
+                        {tx.type === 'due' ? '+' : '-'} {currencySymbol}{formatNumber(tx.amount, lang)}
                       </div>
                       <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 font-mono tabular-nums flex items-center justify-end gap-1.5">
                         {tx.isEdited && (

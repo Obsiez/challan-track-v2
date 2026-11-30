@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { translations, formatNumber, Language } from '../lib/translations';
+import { useCurrency } from '../lib/currency';
 import { triggerHaptic } from '../lib/haptics';
 import AnalyticsManager from './AnalyticsManager';
 import WeatherLocationModal, { WeatherGlyph } from './WeatherLocationModal';
@@ -137,6 +138,7 @@ const Dashboard = React.memo(function Dashboard({
   onOpenManageTags
 }: DashboardProps) {
   const t = translations[lang];
+  const { symbol: currencySymbol } = useCurrency();
   const [journalFilter, setJournalFilter] = useState<'all' | 'due' | 'payment'>('all');
   const [weatherLocation, setWeatherLocation] = useState<WeatherLocation>(() => loadSavedWeatherLocation());
   const [weather, setWeather] = useState<WeatherData | null>(() => loadCachedWeather(loadSavedWeatherLocation()));
@@ -354,8 +356,8 @@ const Dashboard = React.memo(function Dashboard({
     let phoneNum = c.phone ? c.phone.replace(/[^0-9]/g, '') : '';
     if (phoneNum.startsWith('01')) phoneNum = '88' + phoneNum;
     const msg = lang === 'bn'
-      ? `আসসালামু আলাইকুম ${c.name}। আপনার কাছে আমাদের বকেয়া পাওনা ৳${formatNumber(c.outstandingDue, 'bn')}। সম্ভব হলে অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`
-      : `Hi ${c.name}, friendly reminder that your outstanding due is ৳${formatNumber(c.outstandingDue, 'en')}. Please clear it at your earliest convenience. Thank you!`;
+      ? `আসসালামু আলাইকুম ${c.name}। আপনার কাছে আমাদের বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। সম্ভব হলে অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`
+      : `Hi ${c.name}, friendly reminder that your outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Please clear it at your earliest convenience. Thank you!`;
     return `https://wa.me/${phoneNum}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -527,7 +529,7 @@ const Dashboard = React.memo(function Dashboard({
                           </div>
                           {typeof reminder.installmentAmount === 'number' && reminder.installmentAmount > 0 && (
                             <span className="font-mono text-xs font-bold tabular-nums text-slate-800 dark:text-slate-200 shrink-0">
-                              ৳{formatNumber(reminder.installmentAmount, lang)}
+                              {currencySymbol}{formatNumber(reminder.installmentAmount, lang)}
                             </span>
                           )}
                         </button>
@@ -586,7 +588,7 @@ const Dashboard = React.memo(function Dashboard({
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="flex-1 min-w-0">
                 <div className="hero-balance-display font-extrabold text-slate-950 dark:text-white tracking-[-0.045em] flex items-baseline gap-2.5 flex-wrap">
-                  <span className="font-light opacity-40 text-[0.72em] leading-none">৳</span>
+                  <span className="font-light opacity-40 text-[0.72em] leading-none">{currencySymbol}</span>
                   <span>
                     <CountUpSpan value={stats.totalOutstanding} lang={lang} enabled={true} />
                   </span>
@@ -675,7 +677,7 @@ const Dashboard = React.memo(function Dashboard({
                   <div
                     className="text-lg sm:text-2xl font-display font-bold tabular-nums leading-none truncate text-ledger-green"
                   >
-                    <CountUpSpan value={stats.totalOverpaid} lang={lang} prefix="৳ " enabled={true} />
+                    <CountUpSpan value={stats.totalOverpaid} lang={lang} prefix={`${currencySymbol} `} enabled={true} />
                   </div>
                 </>
               ) : (
@@ -733,7 +735,7 @@ const Dashboard = React.memo(function Dashboard({
 
               <div className="relative z-10 space-y-1.5">
                 <div className="text-3xl sm:text-4xl font-display font-extrabold text-ledger-green tabular-nums tracking-tight">
-                  <CountUpSpan value={stats.paymentsToday} lang={lang} prefix="৳ " enabled={true} />
+                  <CountUpSpan value={stats.paymentsToday} lang={lang} prefix={`${currencySymbol} `} enabled={true} />
                 </div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                   <span className="font-mono font-bold text-slate-900 dark:text-white">
@@ -762,7 +764,7 @@ const Dashboard = React.memo(function Dashboard({
 
               <div className="relative z-10 space-y-1.5">
                 <div className="text-3xl sm:text-4xl font-display font-extrabold text-ledger-red tabular-nums tracking-tight">
-                  <CountUpSpan value={stats.duesToday} lang={lang} prefix="+৳ " enabled={true} />
+                  <CountUpSpan value={stats.duesToday} lang={lang} prefix={`+${currencySymbol} `} enabled={true} />
                 </div>
                 <div className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                   <span className="font-mono font-bold text-slate-900 dark:text-white">
@@ -794,7 +796,7 @@ const Dashboard = React.memo(function Dashboard({
                     <span>
                       {lang === 'bn' ? 'মোট প্রবাহ' : 'Volume'}:{' '}
                       <strong className="font-mono text-slate-900 dark:text-white">
-                        <CountUpSpan value={stats.paymentsToday + stats.duesToday} lang={lang} prefix="৳" enabled={true} />
+                        <CountUpSpan value={stats.paymentsToday + stats.duesToday} lang={lang} prefix={currencySymbol} enabled={true} />
                       </strong>
                     </span>
                   )}
@@ -856,7 +858,7 @@ const Dashboard = React.memo(function Dashboard({
                           {debtor.name}
                         </div>
                         <div className="text-sm font-bold font-mono text-ledger-red tabular-nums mt-0.5">
-                          <CountUpSpan value={debtor.outstandingDue} lang={lang} prefix="৳ " enabled={true} />
+                          <CountUpSpan value={debtor.outstandingDue} lang={lang} prefix={`${currencySymbol} `} enabled={true} />
                         </div>
                       </div>
                     </div>
@@ -1033,7 +1035,7 @@ const Dashboard = React.memo(function Dashboard({
                           tx.type === 'due' ? 'text-ledger-red' : 'text-ledger-green'
                         }`}
                       >
-                        {tx.type === 'due' ? '+' : '-'} ৳{formatNumber(tx.amount, lang)}
+                        {tx.type === 'due' ? '+' : '-'} {currencySymbol}{formatNumber(tx.amount, lang)}
                       </div>
                       <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono mt-0.5 tabular-nums flex items-center justify-end gap-1.5">
                         {tx.isEdited && (

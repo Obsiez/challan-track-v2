@@ -43,6 +43,12 @@ export function setCustomKeypadEnabledState(enabled: boolean): void {
   }
 }
 
+export function dismissCustomKeypad(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('dismiss-custom-keypad'));
+  }
+}
+
 interface CalculatorKeypadProps {
   lang: Language;
 }
@@ -621,7 +627,21 @@ export default function CalculatorKeypad({ lang }: CalculatorKeypadProps) {
       }
     };
     window.addEventListener('custom-keypad-changed', handleSettingChange);
-    return () => window.removeEventListener('custom-keypad-changed', handleSettingChange);
+    const handleDismissRequest = () => {
+      desktopManualOpenRef.current = false;
+      desktopFocusedInputRef.current = null;
+      setDesktopFocusedInput(null);
+      if (activeInputRef.current) {
+        closeKeypad();
+      } else if (document.activeElement instanceof HTMLElement && isTargetNumericInput(document.activeElement)) {
+        document.activeElement.blur();
+      }
+    };
+    window.addEventListener('dismiss-custom-keypad', handleDismissRequest);
+    return () => {
+      window.removeEventListener('custom-keypad-changed', handleSettingChange);
+      window.removeEventListener('dismiss-custom-keypad', handleDismissRequest);
+    };
   }, [closeKeypad]);
 
   // Cancel programmatic scroll immediately if user manually scrolls with finger or wheel

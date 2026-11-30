@@ -135,39 +135,52 @@ export function useLedger(
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     };
 
-    const targetMonth = newTx ? getTxMonthKey(newTx) : (oldTx ? getTxMonthKey(oldTx) : null);
-    if (!targetMonth) return;
+    const oldMonth = oldTx ? getTxMonthKey(oldTx) : null;
+    const newMonth = newTx ? getTxMonthKey(newTx) : null;
+    if (!oldMonth && !newMonth) return;
 
     setMonthlySummaries(prev => {
-      const list = [...prev];
-      let summary = list.find(s => s.id === targetMonth);
-      if (!summary) {
-        summary = {
-          id: targetMonth,
-          dues: 0,
-          payments: 0,
-          count: 0,
-          customerPayments: {}
-        };
-        list.push(summary);
-      }
+      const list = prev.map(s => ({
+        ...s,
+        customerPayments: s.customerPayments ? { ...s.customerPayments } : {}
+      }));
 
-      if (oldTx) {
+      const getOrCreateSummary = (monthKey: string) => {
+        let summary = list.find(s => s.id === monthKey);
+        if (!summary) {
+          summary = {
+            id: monthKey,
+            dues: 0,
+            payments: 0,
+            count: 0,
+            customerPayments: {}
+          };
+          list.push(summary);
+        }
+        return summary;
+      };
+
+      if (oldTx && oldMonth) {
+        const summary = getOrCreateSummary(oldMonth);
         summary.count = Math.max(0, (summary.count || 0) - 1);
         if (oldTx.type === 'due') {
           summary.dues = (summary.dues || 0) - oldTx.amount;
         } else {
           summary.payments = (summary.payments || 0) - oldTx.amount;
           if (summary.customerPayments && summary.customerPayments[oldTx.customerId]) {
-            summary.customerPayments[oldTx.customerId].total = Math.max(
-              0,
-              (summary.customerPayments[oldTx.customerId].total || 0) - oldTx.amount
-            );
+            summary.customerPayments[oldTx.customerId] = {
+              ...summary.customerPayments[oldTx.customerId],
+              total: Math.max(
+                0,
+                (summary.customerPayments[oldTx.customerId].total || 0) - oldTx.amount
+              )
+            };
           }
         }
       }
 
-      if (newTx) {
+      if (newTx && newMonth) {
+        const summary = getOrCreateSummary(newMonth);
         summary.count = (summary.count || 0) + 1;
         if (newTx.type === 'due') {
           summary.dues = (summary.dues || 0) + newTx.amount;
@@ -180,7 +193,10 @@ export function useLedger(
               total: 0
             };
           }
-          summary.customerPayments[newTx.customerId].total = (summary.customerPayments[newTx.customerId].total || 0) + newTx.amount;
+          summary.customerPayments[newTx.customerId] = {
+            ...summary.customerPayments[newTx.customerId],
+            total: (summary.customerPayments[newTx.customerId].total || 0) + newTx.amount
+          };
         }
       }
 
@@ -2478,7 +2494,8 @@ const lastSubmitRef = useRef<{
     newType: 'due' | 'payment',
     newAmount: number,
     newDescription: string,
-    newTag?: string | null
+    newTag?: string | null,
+    newDate?: Date
   ) => {
     if (!userId) return;
 
@@ -2516,20 +2533,27 @@ const lastSubmitRef = useRef<{
     const editedTimestamp = new Date();
     const previousAuditEntry: TransactionAuditEntry = {
       amount: tx.amount,
-      date: tx.date instanceof Date ? tx.date.toISOString() : (tx.date || new Date().toISOString()),
+      date: tx.date instanceof Date ? tx.date.toISOString() : (parseTxDate(tx.date).toISOString()),
       description: tx.description || '',
       editedAt: (tx.editedAt instanceof Date ? tx.editedAt.toISOString() : tx.editedAt) || (tx.createdAt instanceof Date ? tx.createdAt.toISOString() : tx.createdAt) || new Date().toISOString()
     };
     const currentAuditHistory: TransactionAuditEntry[] = Array.isArray(tx.auditHistory) ? tx.auditHistory : [];
-    const newAuditHistory: TransactionAuditEntry[] = [previousAuditEntry, ...currentAuditHistory].slice(0, 5);
+    const combinedAuditHistory: TransactionAuditEntry[] = [previousAuditEntry, ...currentAuditHistory];
+    // Keep 1 Original + 4 Latest when edited more than 5 times
+    const newAuditHistory: TransactionAuditEntry[] =
+      combinedAuditHistory.length > 5
+        ? [...combinedAuditHistory.slice(0, 4), combinedAuditHistory[combinedAuditHistory.length - 1]]
+        : combinedAuditHistory;
 
     const finalTag = newTag !== undefined ? (newTag || null) : (tx.tag || null);
+    const finalDate = newDate ? newDate : parseTxDate(tx.date);
     const updatedTx: Transaction = {
       ...tx,
       type: newType,
       amount: newAmount,
       description: newDescription.trim(),
       tag: finalTag ?? undefined,
+      date: finalDate,
       isEdited: true,
       editedAt: editedTimestamp,
       auditHistory: newAuditHistory
@@ -2544,7 +2568,7 @@ const lastSubmitRef = useRef<{
             return updatedTx;
           }
           return t;
-        });
+        }).sort(compareTxNewestFirst);
         localStorage.setItem(`easy_due_transactions_${userId}`, JSON.stringify(parsed));
       }
       const custCacheKey = `easy_due_txs_${userId}_${tx.customerId}`;
@@ -2555,7 +2579,7 @@ const lastSubmitRef = useRef<{
             return updatedTx;
           }
           return t;
-        });
+        }).sort(compareTxNewestFirst);
         localStorage.setItem(custCacheKey, JSON.stringify(parsedCust));
       }
     } catch (e) {
@@ -2563,10 +2587,10 @@ const lastSubmitRef = useRef<{
     }
 
     // Update local states optimistically
-    setCustomerTransactions(prev => prev.map(t => t.id === transactionId ? updatedTx : t));
-    setAllCustomerTxs(prev => prev.map(t => t.id === transactionId ? updatedTx : t));
-    setArchiveTransactions(prev => prev.map(t => t.id === transactionId ? updatedTx : t));
-    setTransactions(prev => prev.map(t => t.id === transactionId ? updatedTx : t));
+    setCustomerTransactions(prev => prev.map(t => t.id === transactionId ? updatedTx : t).sort(compareTxNewestFirst));
+    setAllCustomerTxs(prev => prev.map(t => t.id === transactionId ? updatedTx : t).sort(compareTxNewestFirst));
+    setArchiveTransactions(prev => prev.map(t => t.id === transactionId ? updatedTx : t).sort(compareTxNewestFirst));
+    setTransactions(prev => prev.map(t => t.id === transactionId ? updatedTx : t).sort(compareTxNewestFirst));
 
     adjustLocalMonthlySummaries(tx, updatedTx);
     updateTagIntelligenceCache([updatedTx]);
@@ -2579,6 +2603,7 @@ const lastSubmitRef = useRef<{
       amount: newAmount,
       description: newDescription.trim(),
       tag: finalTag,
+      date: finalDate,
       isEdited: true,
       editedAt: serverTimestamp(),
       auditHistory: newAuditHistory
@@ -2588,8 +2613,25 @@ const lastSubmitRef = useRef<{
       updatedAt: serverTimestamp()
     });
 
-    adjustMonthlySummary(batch, userId, tx, updatedTx);
-    adjustDailySummary(batch, userId, tx, updatedTx);
+    const oldDateObj = parseTxDate(tx.date);
+    const newDateObj = parseTxDate(updatedTx.date);
+    const oldMonthKey = `${oldDateObj.getFullYear()}-${String(oldDateObj.getMonth() + 1).padStart(2, '0')}`;
+    const newMonthKey = `${newDateObj.getFullYear()}-${String(newDateObj.getMonth() + 1).padStart(2, '0')}`;
+    if (oldMonthKey === newMonthKey) {
+      adjustMonthlySummary(batch, userId, tx, updatedTx);
+    } else {
+      adjustMonthlySummary(batch, userId, tx, null);
+      adjustMonthlySummary(batch, userId, null, updatedTx);
+    }
+
+    const oldDayKey = `${oldMonthKey}-${String(oldDateObj.getDate()).padStart(2, '0')}`;
+    const newDayKey = `${newMonthKey}-${String(newDateObj.getDate()).padStart(2, '0')}`;
+    if (oldDayKey === newDayKey) {
+      adjustDailySummary(batch, userId, tx, updatedTx);
+    } else {
+      adjustDailySummary(batch, userId, tx, null);
+      adjustDailySummary(batch, userId, null, updatedTx);
+    }
 
     try {
       await batch.commit();

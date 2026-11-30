@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Tags as DefaultTagIcon } from 'lucide-react';
 import { Transaction } from '../types';
 import { Language, formatNumber } from '../lib/translations';
+import { useCurrency } from '../lib/currency';
 import { getTagMeta, TagMeta, useTagConfig } from '../lib/tagSystem';
 import { triggerHaptic } from '../lib/haptics';
 import { StaggerReveal } from './MotionPrimitives';
@@ -32,6 +33,7 @@ export const TagDistributionChart: React.FC<TagDistributionChartProps> = ({
   const [activeTagId, setActiveTagId] = useState<string | null>(null);
   const [hasSwitched, setHasSwitched] = useState(false);
   const tagConfig = useTagConfig();
+  const { symbol: currencySymbol } = useCurrency();
 
   const switchTrackRef = useRef<HTMLDivElement>(null);
   const [pillRect, setPillRect] = useState<{ x: number; w: number; ready: boolean }>({
@@ -316,7 +318,7 @@ export const TagDistributionChart: React.FC<TagDistributionChartProps> = ({
                       {activeSegment?.name || ''}
                     </span>
                     <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums truncate max-w-[86px]">
-                      ৳{formatNumber(activeSegment?.amount || 0, lang)}
+                      {currencySymbol}{formatNumber(activeSegment?.amount || 0, lang)}
                     </span>
                   </div>
                 </div>
@@ -336,7 +338,7 @@ export const TagDistributionChart: React.FC<TagDistributionChartProps> = ({
                           viewType === 'due' ? 'text-ledger-red' : 'text-ledger-green'
                         }`}
                       >
-                        ৳{formatNumber(totalAmount, lang)}
+                        {currencySymbol}{formatNumber(totalAmount, lang)}
                       </span>
                     </div>
 
@@ -429,7 +431,7 @@ export const TagDistributionChart: React.FC<TagDistributionChartProps> = ({
                                 {formatNumber(Math.round(seg.percentage), lang)}%
                               </span>
                               <span className="font-bold text-slate-950 dark:text-white">
-                                ৳{formatNumber(seg.amount, lang)}
+                                {currencySymbol}{formatNumber(seg.amount, lang)}
                               </span>
                             </div>
                           </div>

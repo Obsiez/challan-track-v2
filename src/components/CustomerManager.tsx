@@ -33,6 +33,13 @@ import LoadingSpinner from './LoadingSpinner';
 import { TagIcon, TagPickerBar, getTagDefaultDescription, getTagMeta, isTagDisabled, useTagConfig, EXPENSE_TAGS, PAYMENT_TAGS, useHorizontalDragWheelScroll } from '../lib/tagSystem';
 import { OptimizedPhotoResult, isSupportedImageFile } from '../lib/imageOptimizer';
 import ContactPhotoCropModal from './ContactPhotoCropModal';
+import { useCurrency } from '../lib/currency';
+import { dismissCustomKeypad } from './CalculatorKeypad';
+import TransactionDatePicker, {
+  formatLocalYyyyMmDd,
+  getTodayDateStr,
+  buildTransactionDateFromStr,
+} from './TransactionDatePicker';
 
 const WhatsAppIcon = () => (
 	<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" className="shrink-0">
@@ -418,6 +425,7 @@ interface CustomerCardGridItemProps {
   customer: Customer;
   index: number;
   lang: Language;
+  currencySymbol: string;
   isSelected: boolean;
   isPinned: boolean;
   swipeGesturesEnabled: boolean;
@@ -432,6 +440,7 @@ const CustomerCardGridItem = React.memo(({
   customer: c,
   index,
   lang,
+  currencySymbol,
   isSelected,
   isPinned,
   swipeGesturesEnabled,
@@ -562,8 +571,8 @@ const CustomerCardGridItem = React.memo(({
                   : 'text-slate-400 dark:text-slate-500'
               }`}>
                 {c.outstandingDue === 0
-                  ? `৳ ${lang === 'bn' ? '০' : '0'}`
-                  : `${c.outstandingDue < 0 ? '-' : ''}৳ ${formatNumber(Math.abs(c.outstandingDue), lang)}`}
+                  ? `${currencySymbol} ${lang === 'bn' ? '০' : '0'}`
+                  : `${c.outstandingDue < 0 ? '-' : ''}${currencySymbol} ${formatNumber(Math.abs(c.outstandingDue), lang)}`}
               </div>
             </div>
           </div>
@@ -675,7 +684,7 @@ interface CustomerManagerProps {
    phone: string,
    options?: { accountType?: 'standard' | 'credit_card'; billingDay?: number; photoUrl?: string | null }
  ) => Promise<void>;
- editTransaction?: (transactionId: string, newType: 'due' | 'payment', newAmount: number, newDescription: string, newTag?: string | null) => Promise<void>;
+ editTransaction?: (transactionId: string, newType: 'due' | 'payment', newAmount: number, newDescription: string, newTag?: string | null, newDate?: Date) => Promise<void>;
  deleteTransaction?: (transactionId: string) => Promise<void>;
  deleteCustomer: (id: string) => Promise<void>;
  selectedCustomerId: string | null;
@@ -722,6 +731,7 @@ const CustomerManager = React.memo(function CustomerManager({
   exportArchivedStatements
 }: CustomerManagerProps) {
  const t = translations[lang];
+ const { symbol: currencySymbol } = useCurrency();
  const liveTagConfig = useTagConfig();
 
  const [showExtraBalanceCards, setShowExtraBalanceCards] = useState(false);
@@ -845,6 +855,7 @@ const CustomerManager = React.memo(function CustomerManager({
  const [actionAmount, setActionAmount] = useState('');
  const [actionDesc, setActionDesc] = useState('');
  const [actionTag, setActionTag] = useState<string | null>(null);
+ const [actionDateStr, setActionDateStr] = useState<string>(() => getTodayDateStr());
  const [ledgerTagFilter, setLedgerTagFilter] = useState<string | null>(null);
  const [actionTargetCycle, setActionTargetCycle] = useState<'unbilled' | 'billed'>('unbilled');
  const [paymentQuickFillIntent, setPaymentQuickFillIntent] = useState<'billed' | 'total' | null>(null);
@@ -1005,6 +1016,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editTxAmount, setEditTxAmount] = useState('');
   const [editTxDesc, setEditTxDesc] = useState('');
   const [editTxTag, setEditTxTag] = useState<string | null>(null);
+  const [editTxDateStr, setEditTxDateStr] = useState<string>(() => getTodayDateStr());
   const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
   const [deletingCustomer, setDeletingCustomer] = useState<Customer | null>(null);
   const [ledgerLimit, setLedgerLimit] = useState(5);
@@ -1035,6 +1047,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   React.useEffect(() => {
     setDuplicateTxWarning(null);
     setHasShownDuplicateWarning(false);
+    setActionDateStr(getTodayDateStr());
   }, [openActionType]);
 
   React.useEffect(() => {
@@ -1304,6 +1317,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
    setEditTxAmount(tx.amount.toString());
    setEditTxDesc(tx.description || '');
    setEditTxTag(tx.tag || null);
+   setEditTxDateStr(formatLocalYyyyMmDd(parseFirestoreDate(tx.date)));
    window.history.pushState({ ...window.history.state, modal: 'editTx' }, '');
  };
 
@@ -1994,6 +2008,8 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
     const amountVal = parseFloat(cleaned);
     if (!amountVal || amountVal <= 0) return;
 
+    dismissCustomKeypad();
+
     if (!bypassDuplicateCheck && !hasShownDuplicateWarning) {
       const duplicate = getDuplicate(openActionType, actionAmount);
       if (duplicate) {
@@ -2006,8 +2022,10 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
     }
 
     // If adding a bill or card payment into Last Month's Billed cycle on a Credit Card ledger, timestamp it strictly newer than existing billed entries inside that closed cycle so it always lands on top
-    let txDate = new Date();
+    const todayStr = getTodayDateStr();
+    let txDate = buildTransactionDateFromStr(actionDateStr);
     if (
+      actionDateStr === todayStr &&
       selectedCustomer?.accountType === 'credit_card' &&
       actionTargetCycle === 'billed' &&
       creditCardCycleData
@@ -2030,6 +2048,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
       setActionAmount('');
       setActionDesc('');
       setActionTag(null);
+      setActionDateStr(getTodayDateStr());
       setPaymentQuickFillIntent(null);
       setActionTargetCycle('unbilled');
       setOpenActionType(null);
@@ -2052,19 +2071,19 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const getMessageText = (c: Customer, templateIdx: number) => {
     if (lang === 'bn') {
       if (templateIdx === 1) {
-        return `আসসালামু আলাইকুম ${c.name}। আপনার কাছে আমাদের বকেয়া পাওনা ৳${formatNumber(c.outstandingDue, 'bn')}। সম্ভব হলে অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`;
+        return `আসসালামু আলাইকুম ${c.name}। আপনার কাছে আমাদের বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। সম্ভব হলে অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`;
       } else if (templateIdx === 2) {
-        return `আসসালামু আলাইকুম ${c.name}। আশা করি ভালো আছেন। আপনার বকেয়া হিসাব ৳${formatNumber(c.outstandingDue, 'bn')} পরিশোধ বা সমন্বয় করার অনুরোধ রইল। ধন্যবাদ!`;
+        return `আসসালামু আলাইকুম ${c.name}। আশা করি ভালো আছেন। আপনার বকেয়া হিসাব ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')} পরিশোধ বা সমন্বয় করার অনুরোধ রইল। ধন্যবাদ!`;
       } else {
-        return `প্রিয় ${c.name}। আপনার মোট বকেয়া পাওনা ৳${formatNumber(c.outstandingDue, 'bn')}। অনুগ্রহ করে দ্রুত পরিশোধ করার জন্য অনুরোধ করা হলো। ধন্যবাদ!`;
+        return `প্রিয় ${c.name}। আপনার মোট বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। অনুগ্রহ করে দ্রুত পরিশোধ করার জন্য অনুরোধ করা হলো। ধন্যবাদ!`;
       }
     } else {
       if (templateIdx === 1) {
-        return `Hi ${c.name}, a friendly reminder that your outstanding balance is ৳${formatNumber(c.outstandingDue, 'en')}. Please clear it at your earliest convenience. Thanks!`;
+        return `Hi ${c.name}, a friendly reminder that your outstanding balance is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Please clear it at your earliest convenience. Thanks!`;
       } else if (templateIdx === 2) {
-        return `Hi ${c.name}, hope you are doing well. According to our ledger, your outstanding due is ৳${formatNumber(c.outstandingDue, 'en')}. Kindly settle this balance. Thanks!`;
+        return `Hi ${c.name}, hope you are doing well. According to our ledger, your outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Kindly settle this balance. Thanks!`;
       } else {
-        return `Dear ${c.name}, your total outstanding due is ৳${formatNumber(c.outstandingDue, 'en')}. We request you to clear it as soon as possible. Thank you!`;
+        return `Dear ${c.name}, your total outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. We request you to clear it as soon as possible. Thank you!`;
       }
     }
   };
@@ -2079,7 +2098,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   return `https://wa.me/${phoneNum}?text=${encodedText}`;
   }
   return `sms:${c.phone}?body=${encodedText}`;
-  }, [lang, selectedTemplate]);
+  }, [lang, selectedTemplate, currencySymbol]);
 
   const handleCardWhatsApp = React.useCallback((c: Customer) => {
     if (!c.phone || !c.phone.trim()) {
@@ -2506,6 +2525,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                 customer={c}
                 index={idx}
                 lang={lang}
+                currencySymbol={currencySymbol}
                 isSelected={selectedCustomerId === c.id}
                 isPinned={pinnedCustomerNameSet.has(c.name)}
                 swipeGesturesEnabled={swipeGesturesEnabled}
@@ -2981,16 +3001,16 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
            : 'text-slate-500 dark:text-slate-400'
        }`}>
          {selectedCustomer.outstandingDue === 0
-           ? `৳ ${lang === 'bn' ? '০ (পরিশোধিত)' : '0 (Settled)'}`
-           : `${selectedCustomer.outstandingDue < 0 ? '-' : ''}৳ ${formatNumber(Math.abs(selectedCustomer.outstandingDue), lang)}`}
+           ? `${currencySymbol} ${lang === 'bn' ? '০ (পরিশোধিত)' : '0 (Settled)'}`
+           : `${selectedCustomer.outstandingDue < 0 ? '-' : ''}${currencySymbol} ${formatNumber(Math.abs(selectedCustomer.outstandingDue), lang)}`}
        </div>
        <p className="text-[10.5px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium leading-snug tracking-[-0.01em] whitespace-nowrap truncate">
          {selectedCustomer.accountType === 'credit_card' ? (
            selectedCustomer.outstandingDue > 0
              ? (creditCardCycleData && creditCardCycleData.unpaidCarryOver > 0
                  ? (lang === 'bn'
-                     ? `${creditCardCycleData.lastStatementDate.toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' })}-এ বিল্ড হওয়া ৳${formatNumber(creditCardCycleData.unpaidCarryOver, 'bn')} অন্তর্ভুক্ত`
-                     : `Includes ৳${formatNumber(creditCardCycleData.unpaidCarryOver, 'en')} moved to Billed on ${creditCardCycleData.lastStatementDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
+                     ? `${creditCardCycleData.lastStatementDate.toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' })}-এ বিল্ড হওয়া ${currencySymbol}${formatNumber(creditCardCycleData.unpaidCarryOver, 'bn')} অন্তর্ভুক্ত`
+                     : `Includes ${currencySymbol}${formatNumber(creditCardCycleData.unpaidCarryOver, 'en')} moved to Billed on ${creditCardCycleData.lastStatementDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`)
                  : (lang === 'bn'
                      ? `${creditCardCycleData ? creditCardCycleData.nextStatementDate.toLocaleDateString('bn-BD', { month: 'short', day: 'numeric' }) : ''}-এর আগে আনবিল্ড (বিলিং দিনে বিল্ড হবে)`
                      : `Unbilled before ${creditCardCycleData ? creditCardCycleData.nextStatementDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'billing date'} (bills on billing day)`))
@@ -3047,7 +3067,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
                <div className="relative z-10 space-y-1 min-w-0">
                  <div className="font-display text-lg sm:text-2xl font-extrabold text-ledger-red tabular-nums tracking-tight truncate">
-                   ৳{formatNumber(billedAmt, lang)}
+                   {currencySymbol}{formatNumber(billedAmt, lang)}
                  </div>
                  <p className="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate">
                    {formatNumber(selectedCustomerMetrics.txCount, lang)} {lang === 'bn' ? 'টি খতিয়ান এন্ট্রি' : 'ledger entries'}
@@ -3075,7 +3095,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
                <div className="relative z-10 space-y-1 min-w-0">
                  <div className="font-display text-lg sm:text-2xl font-extrabold text-ledger-green tabular-nums tracking-tight truncate">
-                   ৳{formatNumber(paidAmt, lang)}
+                   {currencySymbol}{formatNumber(paidAmt, lang)}
                  </div>
                  <p className="text-[10px] text-slate-400 dark:text-slate-500 font-mono truncate">
                    {selectedCustomer.accountType === 'credit_card'
@@ -3371,7 +3391,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
  <div className="space-y-1.5">
- <label className={lang === 'bn' ? 'text-xs font-bold text-slate-500 dark:text-slate-400 tracking-normal' : 'micro-mono-label text-slate-500 dark:text-slate-400 font-bold'}>{t.amount} (৳) *</label>
+ <label className={lang === 'bn' ? 'text-xs font-bold text-slate-500 dark:text-slate-400 tracking-normal' : 'micro-mono-label text-slate-500 dark:text-slate-400 font-bold'}>{t.amount} ({currencySymbol}) *</label>
  <input
  type="text"
  inputMode="decimal"
@@ -3438,7 +3458,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                       {isChecked && <Check className="w-3 h-3 stroke-[2.5]" />}
                     </span>
                     <span className="text-xs font-bold text-amber-800 dark:text-amber-200 select-none">
-                      {lang === 'bn' ? 'পূর্ববর্তী মাসের বিল্ড বকেয়া পরিশোধ করুন' : "Pay billed (previous month's)"} (৳{formatNumber(targetBilled, lang)})
+                      {lang === 'bn' ? 'পূর্ববর্তী মাসের বিল্ড বকেয়া পরিশোধ করুন' : "Pay billed (previous month's)"} ({currencySymbol}{formatNumber(targetBilled, lang)})
                     </span>
                   </button>
                 );
@@ -3482,7 +3502,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200 select-none">
                       {selectedCustomer.accountType === 'credit_card'
                         ? (lang === 'bn' ? 'মোট কার্ড ব্যালেন্স পরিশোধ করুন' : 'Pay total card balance')
-                        : (lang === 'bn' ? 'সম্পূর্ণ বকেয়া পরিশোধ করুন' : 'Settle complete due')} (৳{formatNumber(targetDue, lang)})
+                        : (lang === 'bn' ? 'সম্পূর্ণ বকেয়া পরিশোধ করুন' : 'Settle complete due')} ({currencySymbol}{formatNumber(targetDue, lang)})
                     </span>
                   </button>
                 );
@@ -3503,7 +3523,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
  }}
  className="bg-slate-100/80 hover:bg-slate-200/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-slate-200/70 dark:border-white/[0.08] px-3 py-1 rounded-full text-xs font-mono font-bold text-slate-900 dark:text-slate-100 transition-colors cursor-pointer touch-press"
  >
- +৳{formatNumber(preset, lang)}
+ +{currencySymbol}{formatNumber(preset, lang)}
  </button>
  ))}
  <button
@@ -3544,6 +3564,13 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
  className="w-full px-4 py-3 bg-slate-50/80 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.1] rounded-2xl text-slate-950 dark:text-white text-sm focus:outline-none focus:border-slate-900 dark:focus:border-white transition-colors"
  />
  </div>
+
+ <TransactionDatePicker
+   value={actionDateStr}
+   onChange={setActionDateStr}
+   lang={lang}
+   compactLabelClassName={lang === 'bn' ? 'text-xs font-bold text-slate-500 dark:text-slate-400 tracking-normal block' : 'micro-mono-label text-slate-500 dark:text-slate-400 font-bold block'}
+ />
  </div>
 
  <div className="flex justify-end items-center gap-2 pt-1">
@@ -3552,6 +3579,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
  onClick={() => {
    setOpenActionType(null);
    setActionTag(null);
+   setActionDateStr(getTodayDateStr());
    setPaymentQuickFillIntent(null);
  }}
  className="px-5 py-2.5 text-xs bg-slate-100/90 hover:bg-slate-200 dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-white/[0.08] font-bold rounded-full cursor-pointer transition-colors touch-press"
@@ -3713,7 +3741,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                   <div className="pt-1 flex items-baseline justify-between gap-2">
                     <div>
                       <div className="text-xl sm:text-2xl font-black font-mono text-ledger-red tabular-nums">
-                        ৳ {formatNumber(creditCardCycleData.thisMonthSpend, lang)}
+                        {currencySymbol} {formatNumber(creditCardCycleData.thisMonthSpend, lang)}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                         {lang === 'bn'
@@ -3734,12 +3762,12 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                   <div className="mt-1 pt-2.5 border-t border-amber-500/20 space-y-1">
                     <div className="flex items-center justify-between text-[11px] font-bold text-amber-700 dark:text-amber-400">
                       <span>{lang === 'bn' ? '+ পূর্বের বিল্ড বকেয়া জের:' : '+ Unpaid billed balance:'}</span>
-                      <span className="font-mono">৳ {formatNumber(creditCardCycleData.unpaidCarryOver, lang)}</span>
+                      <span className="font-mono">{currencySymbol} {formatNumber(creditCardCycleData.unpaidCarryOver, lang)}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs font-extrabold text-slate-950 dark:text-white">
                       <span>{lang === 'bn' ? 'মোট পরিশোধযোগ্য:' : 'Total Payable Now:'}</span>
                       <span className="font-mono text-ledger-red">
-                        ৳ {formatNumber(creditCardCycleData.totalPayableWithCarryOver, lang)}
+                        {currencySymbol} {formatNumber(creditCardCycleData.totalPayableWithCarryOver, lang)}
                       </span>
                     </div>
                   </div>
@@ -3766,7 +3794,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                   <div className="pt-1 flex items-baseline justify-between gap-2">
                     <div>
                       <div className="text-xl sm:text-2xl font-black font-mono text-slate-900 dark:text-white tabular-nums">
-                        ৳ {formatNumber(creditCardCycleData.billedStatementAmount > 0 ? creditCardCycleData.billedStatementAmount : creditCardCycleData.lastMonthCycleSpend, lang)}
+                        {currencySymbol} {formatNumber(creditCardCycleData.billedStatementAmount > 0 ? creditCardCycleData.billedStatementAmount : creditCardCycleData.lastMonthCycleSpend, lang)}
                       </div>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                         {lang === 'bn'
@@ -3798,8 +3826,8 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                     <div className="flex items-center justify-between text-[11px] font-bold text-amber-700 dark:text-amber-400">
                       <span>
                         {lang === 'bn'
-                          ? `অপরিশোধিত বিল্ড বকেয়া ৳${formatNumber(creditCardCycleData.unpaidCarryOver, 'bn')}`
-                          : `৳${formatNumber(creditCardCycleData.unpaidCarryOver, 'en')} unpaid billed due remaining`}
+                          ? `অপরিশোধিত বিল্ড বকেয়া ${currencySymbol}${formatNumber(creditCardCycleData.unpaidCarryOver, 'bn')}`
+                          : `${currencySymbol}${formatNumber(creditCardCycleData.unpaidCarryOver, 'en')} unpaid billed due remaining`}
                       </span>
                     </div>
                   )}
@@ -3816,20 +3844,20 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                     {creditCardCycleData.lastMonthCycleSpend === 0 ? (
                       <span>
                         {lang === 'bn'
-                          ? `চলতি আনবিল্ড সাইকেলে মোট খরচ ৳${formatNumber(creditCardCycleData.thisMonthSpend, 'bn')}`
-                          : `৳${formatNumber(creditCardCycleData.thisMonthSpend, 'en')} in unbilled charges before next billing date`}
+                          ? `চলতি আনবিল্ড সাইকেলে মোট খরচ ${currencySymbol}${formatNumber(creditCardCycleData.thisMonthSpend, 'bn')}`
+                          : `${currencySymbol}${formatNumber(creditCardCycleData.thisMonthSpend, 'en')} in unbilled charges before next billing date`}
                       </span>
                     ) : creditCardCycleData.thisMonthSpend > creditCardCycleData.lastMonthCycleSpend ? (
                       <span>
                         {lang === 'bn'
-                          ? `গত সাইকেলের তুলনায় এবার ৳${formatNumber(creditCardCycleData.thisMonthSpend - creditCardCycleData.lastMonthCycleSpend, 'bn')} বেশি আনবিল্ড খরচ`
-                          : `৳${formatNumber(creditCardCycleData.thisMonthSpend - creditCardCycleData.lastMonthCycleSpend, 'en')} more unbilled vs last cycle`}
+                          ? `গত সাইকেলের তুলনায় এবার ${currencySymbol}${formatNumber(creditCardCycleData.thisMonthSpend - creditCardCycleData.lastMonthCycleSpend, 'bn')} বেশি আনবিল্ড খরচ`
+                          : `${currencySymbol}${formatNumber(creditCardCycleData.thisMonthSpend - creditCardCycleData.lastMonthCycleSpend, 'en')} more unbilled vs last cycle`}
                       </span>
                     ) : creditCardCycleData.thisMonthSpend < creditCardCycleData.lastMonthCycleSpend ? (
                       <span>
                         {lang === 'bn'
-                          ? `গত সাইকেলের তুলনায় এবার ৳${formatNumber(creditCardCycleData.lastMonthCycleSpend - creditCardCycleData.thisMonthSpend, 'bn')} কম আনবিল্ড খরচ`
-                          : `৳${formatNumber(creditCardCycleData.lastMonthCycleSpend - creditCardCycleData.thisMonthSpend, 'en')} less unbilled vs last cycle`}
+                          ? `গত সাইকেলের তুলনায় এবার ${currencySymbol}${formatNumber(creditCardCycleData.lastMonthCycleSpend - creditCardCycleData.thisMonthSpend, 'bn')} কম আনবিল্ড খরচ`
+                          : `${currencySymbol}${formatNumber(creditCardCycleData.lastMonthCycleSpend - creditCardCycleData.thisMonthSpend, 'en')} less unbilled vs last cycle`}
                       </span>
                     ) : (
                       <span>
@@ -3861,8 +3889,8 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                     className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs cursor-pointer transition-all shadow-xs touch-press"
                   >
                     {lang === 'bn'
-                      ? `বিল্ড বকেয়া পরিশোধ (৳${formatNumber(creditCardCycleData.unpaidCarryOver, 'bn')})`
-                      : `Pay Billed Due (৳${formatNumber(creditCardCycleData.unpaidCarryOver, 'en')})`}
+                      ? `বিল্ড বকেয়া পরিশোধ (${currencySymbol}${formatNumber(creditCardCycleData.unpaidCarryOver, 'bn')})`
+                      : `Pay Billed Due (${currencySymbol}${formatNumber(creditCardCycleData.unpaidCarryOver, 'en')})`}
                   </button>
                 )}
               </div>
@@ -4052,7 +4080,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                           <div className={`text-base sm:text-lg font-black font-mono tabular-nums ${
                             tx.type === 'due' ? 'text-ledger-red' : 'text-ledger-green'
                           }`}>
-                            {tx.type === 'due' ? '+' : '-'} ৳{formatNumber(tx.amount, lang)}
+                            {tx.type === 'due' ? '+' : '-'} {currencySymbol}{formatNumber(tx.amount, lang)}
                           </div>
                           <div className="flex items-center gap-1 mt-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
                             <button 
@@ -4238,8 +4266,8 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                   </div>
                   {isBatch ? (
                     <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-                      {lang === 'bn' ? 'বাকি' : 'Due'}: ৳{formatNumber(arch.totalMergedDue || 0, lang)} |{' '}
-                      {lang === 'bn' ? 'জমা' : 'Paid'}: ৳{formatNumber(arch.totalMergedPayment || 0, lang)}
+                      {lang === 'bn' ? 'বাকি' : 'Due'}: {currencySymbol}{formatNumber(arch.totalMergedDue || 0, lang)} |{' '}
+                      {lang === 'bn' ? 'জমা' : 'Paid'}: {currencySymbol}{formatNumber(arch.totalMergedPayment || 0, lang)}
                     </div>
                   ) : (
                     <div
@@ -4249,7 +4277,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                           : 'text-ledger-green'
                       }`}
                     >
-                      {arch.type === 'due' ? '+' : '-'} ৳{formatNumber(arch.amount || 0, lang)}
+                      {arch.type === 'due' ? '+' : '-'} {currencySymbol}{formatNumber(arch.amount || 0, lang)}
                     </div>
                   )}
                 </div>
@@ -4292,9 +4320,42 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
             <X className="w-4 h-4 stroke-[1.5]" />
           </button>
         </div>
-        <div className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            dismissCustomKeypad();
+            const newAmount = parseFloat(editTxAmount.replace(/,/g, ''));
+            if (!newAmount || isNaN(newAmount) || newAmount <= 0) {
+              toast.error(lang === 'bn' ? 'সঠিক পরিমাণ লিখুন' : 'Please enter a valid amount');
+              return;
+            }
+            const trimmedDesc = editTxDesc.trim();
+            const origDesc = (editingTx.description || '').trim();
+            const origTag = editingTx.tag || null;
+            const newTagVal = editTxTag || null;
+            const origDate = parseFirestoreDate(editingTx.date);
+            const origDateStr = formatLocalYyyyMmDd(origDate);
+            const dateChanged = editTxDateStr !== origDateStr;
+            if (editTransaction) {
+              const hasChanged = Math.abs(newAmount - editingTx.amount) > 0.001 || trimmedDesc !== origDesc || newTagVal !== origTag || dateChanged;
+              const editedId = editingTx.id;
+              if (hasChanged) {
+                triggerHaptic('double');
+                const finalDesc = trimmedDesc || (newTagVal ? getTagDefaultDescription(newTagVal, lang) : '');
+                const nextDate = dateChanged ? buildTransactionDateFromStr(editTxDateStr, origDate) : undefined;
+                editTransaction(editedId, editingTx.type, newAmount, finalDesc, newTagVal, nextDate);
+                setRecentlyEditedTxId(editedId);
+                setTimeout(() => {
+                  setRecentlyEditedTxId(prev => (prev === editedId ? null : prev));
+                }, 1500);
+              }
+              closeTxModals();
+            }
+          }}
+          className="space-y-4"
+        >
           <div className="space-y-1.5">
-            <label className={`text-xs font-bold text-slate-500 dark:text-slate-400 ${lang === 'bn' ? 'tracking-normal' : 'micro-mono-label'}`}>{t.amount} (৳)</label>
+            <label className={`text-xs font-bold text-slate-500 dark:text-slate-400 ${lang === 'bn' ? 'tracking-normal' : 'micro-mono-label'}`}>{t.amount} ({currencySymbol})</label>
             <input
               id="edit-tx-amount-input"
               type="text"
@@ -4315,9 +4376,15 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               type="text"
               value={editTxDesc}
               onChange={(e) => setEditTxDesc(e.target.value)}
-              className="w-full px-4 py-3 bg-slate-50/80 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.1] rounded-2xl text-slate-950 dark:text-white text-sm focus:outline-none focus:border-slate-900 dark:focus:border-white transition-colors"
+              className="w-full px-4 py-3 bg-slate-50/80 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.1] rounded-2xl text-slate-950 dark:text-white text-base focus:outline-none focus:border-slate-900 dark:focus:border-white transition-colors"
             />
           </div>
+          <TransactionDatePicker
+            value={editTxDateStr}
+            onChange={setEditTxDateStr}
+            lang={lang}
+            compactLabelClassName={`text-xs font-bold text-slate-500 dark:text-slate-400 block ${lang === 'bn' ? 'tracking-normal' : 'micro-mono-label'}`}
+          />
           {/* Editable Tag Assignment */}
           <div className="pt-0.5">
             <TagPickerBar
@@ -4337,38 +4404,13 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               {lang === 'bn' ? 'বাতিল' : 'Cancel'}
             </button>
             <button
-              type="button"
-              onClick={() => {
-                const newAmount = parseFloat(editTxAmount.replace(/,/g, ''));
-                if (!newAmount || isNaN(newAmount) || newAmount <= 0) {
-                  toast.error(lang === 'bn' ? 'সঠিক পরিমাণ লিখুন' : 'Please enter a valid amount');
-                  return;
-                }
-                const trimmedDesc = editTxDesc.trim();
-                const origDesc = (editingTx.description || '').trim();
-                const origTag = editingTx.tag || null;
-                const newTagVal = editTxTag || null;
-                if (editTransaction) {
-                  const hasChanged = Math.abs(newAmount - editingTx.amount) > 0.001 || trimmedDesc !== origDesc || newTagVal !== origTag;
-                  const editedId = editingTx.id;
-                  if (hasChanged) {
-                    triggerHaptic('double');
-                    const finalDesc = trimmedDesc || (newTagVal ? getTagDefaultDescription(newTagVal, lang) : '');
-                    editTransaction(editedId, editingTx.type, newAmount, finalDesc, newTagVal);
-                    setRecentlyEditedTxId(editedId);
-                    setTimeout(() => {
-                      setRecentlyEditedTxId(prev => (prev === editedId ? null : prev));
-                    }, 1500);
-                  }
-                  closeTxModals();
-                }
-              }}
+              type="submit"
               className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-full cursor-pointer transition-colors touch-press"
             >
               {lang === 'bn' ? 'সংরক্ষণ করুন' : 'Save Changes'}
             </button>
           </div>
-        </div>
+        </form>
       </div>
       </div>
     </ModalPortal>
@@ -4415,7 +4457,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               <span className={`text-sm font-black font-mono ${
                 deletingTx.type === 'due' ? 'text-ledger-red' : 'text-ledger-green'
               }`}>
-                ৳ {formatNumber(deletingTx.amount, lang)}
+                {currencySymbol} {formatNumber(deletingTx.amount, lang)}
               </span>
             </div>
             <div className="flex justify-between items-baseline">
@@ -4649,7 +4691,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               }`}>
                 {deletingCustomer.outstandingDue === 0
                   ? (lang === 'bn' ? 'পরিশোধিত' : 'Settled')
-                  : `৳ ${formatNumber(deletingCustomer.outstandingDue, lang)}`}
+                  : `${currencySymbol} ${formatNumber(deletingCustomer.outstandingDue, lang)}`}
               </span>
             </div>
           </div>
@@ -4728,7 +4770,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               <span className={`text-sm font-black font-mono ${
                 duplicateTxWarning.type === 'due' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
               }`}>
-                ৳ {formatNumber(duplicateTxWarning.amount, lang)}
+                {currencySymbol} {formatNumber(duplicateTxWarning.amount, lang)}
               </span>
             </div>
           </div>
@@ -4996,7 +5038,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {formatNumber(creditCardCycleData?.billedTxs.length || 0, lang)}{' '}
                   {lang === 'bn' ? 'টি এন্ট্রি · পরিশোধযোগ্য' : 'entries · Unpaid'}{' '}
-                  ৳{formatNumber(creditCardCycleData?.unpaidCarryOver ?? 0, lang)}
+                  {currencySymbol}{formatNumber(creditCardCycleData?.unpaidCarryOver ?? 0, lang)}
                 </p>
               </div>
               <FileText className="w-4.5 h-4.5 text-slate-500 dark:text-slate-400 shrink-0 stroke-[1.5]" />
@@ -5020,7 +5062,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {formatNumber(creditCardCycleData?.unbilledTxs.length || 0, lang)}{' '}
                   {lang === 'bn' ? 'টি এন্ট্রি · চলমান' : 'entries · Current'}{' '}
-                  ৳{formatNumber(creditCardCycleData?.netUnbilledThisMonth ?? 0, lang)}
+                  {currencySymbol}{formatNumber(creditCardCycleData?.netUnbilledThisMonth ?? 0, lang)}
                 </p>
               </div>
               <FileText className="w-4.5 h-4.5 text-emerald-600 dark:text-emerald-400 shrink-0 stroke-[1.5]" />
@@ -5289,18 +5331,27 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                 {lang === 'bn' ? 'বর্তমান সক্রিয় হিসাব' : 'Current Active Record'}
               </span>
               <span className="text-xs font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                ৳ {formatNumber(auditLogTx.amount, lang)}
+                {currencySymbol} {formatNumber(auditLogTx.amount, lang)}
               </span>
             </div>
             <div className="text-sm font-bold text-slate-900 dark:text-white">
               {auditLogTx.description || (auditLogTx.type === 'due' ? t.dueTrigger : t.paymentTrigger)}
             </div>
-            {auditLogTx.editedAt && (
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {lang === 'bn' ? 'সর্বশেষ সম্পাদনা: ' : 'Last edited: '}
-                {(lang === 'bn' ? LEDGER_AUDIT_FMT_BN : LEDGER_AUDIT_FMT_EN).format(parseFirestoreDate(auditLogTx.editedAt))}
-              </div>
-            )}
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>
+                {lang === 'bn' ? 'তারিখ: ' : 'Date: '}
+                {(lang === 'bn' ? LEDGER_SHORT_DATE_FMT_BN : LEDGER_SHORT_DATE_FMT_EN).format(parseFirestoreDate(auditLogTx.date))}
+              </span>
+              {auditLogTx.editedAt && (
+                <>
+                  <span>·</span>
+                  <span>
+                    {lang === 'bn' ? 'সম্পাদনা: ' : 'Edited: '}
+                    {(lang === 'bn' ? LEDGER_AUDIT_FMT_BN : LEDGER_AUDIT_FMT_EN).format(parseFirestoreDate(auditLogTx.editedAt))}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Past Audit History */}
@@ -5311,44 +5362,57 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               </h4>
               {auditLogTx.auditHistory && auditLogTx.auditHistory.length > 0 && (
                 <span className="text-[11px] font-bold text-slate-400 font-mono">
-                  {auditLogTx.auditHistory.length} / 5
+                  {formatNumber(auditLogTx.auditHistory.length, lang)} / {formatNumber(5, lang)}
                 </span>
               )}
             </div>
-
-            {/* Inform user if maximum 5 revisions limit is reached */}
             {auditLogTx.auditHistory && auditLogTx.auditHistory.length >= 5 && (
-              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 font-medium flex items-center gap-2">
-                <Info className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 stroke-[1.5]" />
-                <span>
-                  {lang === 'bn' 
-                    ? 'সর্বোচ্চ ৫টি পূর্ববর্তী সংস্করণ প্রদর্শিত হচ্ছে। এর আগের কোনো সংস্করণ থাকলে তা স্বয়ংক্রিয়ভাবে মুছে দেওয়া হয়েছে।'
-                    : 'Showing maximum of 5 recent prior revisions. Older revisions are pruned.'}
-                </span>
-              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {lang === 'bn'
+                  ? 'মূল এন্ট্রিসহ সর্বশেষ ৪টি সংস্করণ দেখানো হচ্ছে; মাঝের পুরনো পরিবর্তনগুলো সংক্ষিপ্ত করা হয়েছে।'
+                  : 'Showing the original entry alongside the 4 most recent revisions; older intermediate edits are omitted.'}
+              </p>
             )}
             {auditLogTx.auditHistory && auditLogTx.auditHistory.length > 0 ? (
               <div className="space-y-2.5">
-                {auditLogTx.auditHistory.map((item, idx) => (
-                  <div key={idx} className="p-3.5 rounded-2xl border border-slate-200/70 dark:border-white/[0.08] surface-subcard space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-500">
-                        {lang === 'bn' ? `সংস্করণ #${auditLogTx.auditHistory!.length - idx}` : `Revision #${auditLogTx.auditHistory!.length - idx}`}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
-                        ৳ {formatNumber(item.amount, lang)}
-                      </span>
-                    </div>
-                    {item.description && (
-                      <div className="text-xs text-slate-700 dark:text-slate-300">
-                        {item.description}
+                {auditLogTx.auditHistory.map((item, idx) => {
+                  const totalRevs = auditLogTx.auditHistory!.length;
+                  const isOriginalEntry = idx === totalRevs - 1;
+                  return (
+                    <div key={idx} className="p-3.5 rounded-2xl border border-slate-200/70 dark:border-white/[0.08] surface-subcard space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-500">
+                          {isOriginalEntry
+                            ? (lang === 'bn' ? 'মূল এন্ট্রি' : 'Original Entry')
+                            : `${lang === 'bn' ? 'সংস্করণ' : 'Revision'} #${totalRevs - idx}`}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
+                          {currencySymbol} {formatNumber(item.amount, lang)}
+                        </span>
                       </div>
-                    )}
-                    <div className="text-[10px] text-slate-400 font-mono">
-                      {(lang === 'bn' ? LEDGER_AUDIT_FMT_BN : LEDGER_AUDIT_FMT_EN).format(parseFirestoreDate(item.editedAt))}
+                      {item.description && (
+                        <div className="text-xs text-slate-700 dark:text-slate-300">
+                          {item.description}
+                        </div>
+                      )}
+                      <div className="text-[10.5px] text-slate-400 font-mono flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {item.date && (
+                          <>
+                            <span>
+                              {lang === 'bn' ? 'তারিখ: ' : 'Date: '}
+                              {(lang === 'bn' ? LEDGER_SHORT_DATE_FMT_BN : LEDGER_SHORT_DATE_FMT_EN).format(parseFirestoreDate(item.date))}
+                            </span>
+                            <span>·</span>
+                          </>
+                        )}
+                        <span>
+                          {lang === 'bn' ? 'সম্পাদনা: ' : 'Edited: '}
+                          {(lang === 'bn' ? LEDGER_AUDIT_FMT_BN : LEDGER_AUDIT_FMT_EN).format(parseFirestoreDate(item.editedAt))}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-400">
