@@ -433,21 +433,19 @@ const MobileBottomDock = React.memo(({
       style={{ transform: 'translate3d(0, 0, 0)', isolation: 'isolate', contain: 'layout style' }}
     >
       <div ref={dockRef} className="relative w-full max-w-[420px] h-[56px] flex items-center">
-        {/* Composited Outer Elevation Shadow (clip-path keeps circular shadow ends un-squished in collapsed state) */}
+        {/* Composited Outer Elevation Shadow (centered under capsule so circular ends never clip or bleed into the FAB gap) */}
         <div
           aria-hidden="true"
-          className="glass-chrome-bottom-shadow pointer-events-none absolute left-0 top-0 h-[56px] rounded-full"
+          className="glass-chrome-bottom-shadow pointer-events-none absolute top-0 h-[56px] rounded-full"
           style={{
-            width: `${dockWidth}px`,
-            clipPath: `inset(-18px ${(capsuleShrinkOffset - 18).toFixed(2)}px -28px -18px round 46px)`,
-            WebkitClipPath: `inset(-18px ${(capsuleShrinkOffset - 18).toFixed(2)}px -28px -18px round 46px)`,
-            transform: 'translate3d(0, 0, 0)',
-            willChange: 'clip-path, transform',
+            left: '4px',
+            width: `${Math.max(120, dockWidth - 8)}px`,
+            transformOrigin: 'left center',
+            transform: `translate3d(0, 0, 0) scaleX(${(Math.max(120, activeDockWidth - 8) / Math.max(120, dockWidth - 8)).toFixed(4)})`,
+            willChange: 'transform',
             backfaceVisibility: 'hidden',
             WebkitBackfaceVisibility: 'hidden',
-            transition: reducedMotion
-              ? 'none'
-              : `clip-path ${navDurationMs}ms ${capsuleMorphEasing} ${navDelayMs}ms`,
+            transition: capsuleTransformTransition,
           }}
         />
 
@@ -619,7 +617,7 @@ const MobileBottomDock = React.memo(({
           }`}
           style={{
             backgroundColor: 'var(--accent-color)',
-            boxShadow: '0 18px 36px -8px var(--accent-glow), 0 6px 14px -4px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255,255,255,0.35)',
+            boxShadow: '0 14px 28px -8px var(--accent-glow), 0 6px 14px -4px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255,255,255,0.35)',
             transform: showQuickEntryFab
               ? 'translate3d(0, 0, 0) scale(1)'
               : 'translate3d(0, 76px, 0) scale(0.74)',

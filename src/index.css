@@ -403,14 +403,14 @@ html[data-bg-texture="none"] .app-ambient-grid::before {
 
 .glass-chrome-bottom-shadow {
   box-shadow:
-    0 14px 26px -14px rgba(15, 23, 42, 0.22),
-    0 6px 12px -8px rgba(15, 23, 42, 0.10);
+    0 14px 32px -10px rgba(15, 23, 42, 0.16),
+    0 4px 12px -4px rgba(15, 23, 42, 0.08);
 }
 
 .dark .glass-chrome-bottom-shadow {
   box-shadow:
-    0 16px 28px -14px rgba(0, 0, 0, 0.72),
-    0 6px 14px -8px rgba(0, 0, 0, 0.45);
+    0 16px 36px -10px rgba(0, 0, 0, 0.75),
+    0 6px 16px -4px rgba(0, 0, 0, 0.48);
 }
 
 /* Signature Hero Refractive Glass */
