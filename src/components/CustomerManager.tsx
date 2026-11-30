@@ -2447,11 +2447,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                   triggerHaptic('single');
                   setIsSortOpen(!isSortOpen);
                 }}
-                className={`surface-glass-interactive px-3.5 py-1.5 rounded-full font-semibold text-xs border text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer active:scale-95 ${
-                  isSortOpen
-                    ? 'border-slate-950/40 dark:border-white/45 bg-white/90 dark:bg-white/[0.14]'
-                    : 'border-slate-900/[0.14] dark:border-white/[0.14] hover:border-slate-900/25 dark:hover:border-white/25'
-                }`}
+                className="surface-glass-interactive !transition-none px-3.5 py-1.5 rounded-full font-semibold text-xs border border-slate-900/[0.14] dark:border-white/[0.14] text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowUpDown className="w-3.5 h-3.5 stroke-[1.25]" />
                 <span>{lang === 'bn' ? 'সাজান' : 'Sort'}</span>
