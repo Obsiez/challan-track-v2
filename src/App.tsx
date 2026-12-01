@@ -22,6 +22,10 @@ import AccentColorPickerModal from './components/AccentColorPickerModal';
 import BiometricLockScreen from './components/BiometricLockScreen';
 import CalculatorKeypad from './components/CalculatorKeypad';
 import ManageTagsModal from './components/ManageTagsModal';
+import PaymentStashModal from './components/PaymentStashModal';
+import QrScannerModal from './components/QrScannerModal';
+import { PaymentStashViewerModal, StandalonePaymentStashPage } from './components/PaymentStashPublicView';
+import { ParsedQrRouteTarget, parsePaymentStashFromUrl } from './lib/paymentStash';
 import ModalPortal from './components/ModalPortal';
 import LoadingSpinner from './components/LoadingSpinner';
 import { NativeDatePicker } from './components/NativePickers';
@@ -640,6 +644,33 @@ const MobileBottomDock = React.memo(({
   );
 });
 
+function AppToaster({ theme, bottomOffset = 24, mobileBottomOffset = 76 }: { theme: 'light' | 'dark'; bottomOffset?: number; mobileBottomOffset?: number }) {
+  return (
+    <ModalPortal lockScroll={false}>
+      <Toaster
+        theme={theme}
+        position="bottom-center"
+        offset={{ bottom: bottomOffset }}
+        mobileOffset={{ bottom: mobileBottomOffset, left: 16, right: 16 }}
+        duration={2500}
+        visibleToasts={2}
+        gap={8}
+        toastOptions={{
+          className: 'sonner-custom-toast',
+          style: {
+            backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
+            backdropFilter: 'blur(28px) saturate(190%)',
+            WebkitBackdropFilter: 'blur(28px) saturate(190%)',
+            color: theme === 'dark' ? '#FAFAFA' : '#09090B',
+            border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
+            boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
+          }
+        }}
+      />
+    </ModalPortal>
+  );
+}
+
 export default function App() {
   const reducedMotion = usePrefersReducedMotion();
   return (
@@ -669,6 +700,13 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
   const [isManageTagsOpen, setIsManageTagsOpen] = useState(false);
   const [activeAccentHex, setActiveAccentHex] = useState(getSavedAccentColor);
   const [biometricUnlocked, setBiometricUnlocked] = useState<boolean>(() => isBiometricSessionUnlocked());
+  const [pendingStashTarget, setPendingStashTarget] = useState<ParsedQrRouteTarget | null>(() =>
+    typeof window !== 'undefined' ? parsePaymentStashFromUrl(window.location.search) : null
+  );
+  const [bypassPublicStashForAuth, setBypassPublicStashForAuth] = useState(false);
+  const [isPaymentStashOpen, setIsPaymentStashOpen] = useState(false);
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
+  const [viewedStashTarget, setViewedStashTarget] = useState<ParsedQrRouteTarget | null>(null);
 
   const handleToggleDashboardReminders = useCallback((val: boolean) => {
     setShowDashboardReminders(val);
@@ -726,6 +764,21 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
   React.useEffect(() => {
     isAccentModalOpenRef.current = isAccentModalOpen;
   }, [isAccentModalOpen]);
+
+  const isPaymentStashOpenRef = React.useRef(isPaymentStashOpen);
+  React.useEffect(() => {
+    isPaymentStashOpenRef.current = isPaymentStashOpen;
+  }, [isPaymentStashOpen]);
+
+  const isQrScannerOpenRef = React.useRef(isQrScannerOpen);
+  React.useEffect(() => {
+    isQrScannerOpenRef.current = isQrScannerOpen;
+  }, [isQrScannerOpen]);
+
+  const viewedStashTargetRef = React.useRef(viewedStashTarget);
+  React.useEffect(() => {
+    viewedStashTargetRef.current = viewedStashTarget;
+  }, [viewedStashTarget]);
 
   // Reset scroll height to top on tab or selected customer changes
   useEffect(() => {
@@ -861,17 +914,116 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
     }
   }, []);
 
+  const openPaymentDetails = useCallback(() => {
+    triggerHaptic('single');
+    window.history.pushState({ ...window.history.state, modal: 'paymentDetails' }, '', window.location.href);
+    setIsPaymentStashOpen(true);
+  }, []);
+
+  const closePaymentDetails = useCallback(() => {
+    triggerHaptic('tick');
+    isPaymentStashOpenRef.current = false;
+    setIsPaymentStashOpen(false);
+    if (window.history.state?.modal === 'paymentDetails') {
+      window.history.back();
+    }
+  }, []);
+
+  const openQrScanner = useCallback(() => {
+    triggerHaptic('single');
+    window.history.pushState({ ...window.history.state, modal: 'qrScanner' }, '', window.location.href);
+    setIsQrScannerOpen(true);
+  }, []);
+
+  const closeQrScanner = useCallback(() => {
+    triggerHaptic('tick');
+    isQrScannerOpenRef.current = false;
+    setIsQrScannerOpen(false);
+    if (window.history.state?.modal === 'qrScanner') {
+      window.history.back();
+    }
+  }, []);
+
+  const openPaymentViewer = useCallback((target: ParsedQrRouteTarget, replaceScannerState = false) => {
+    triggerHaptic('single');
+    if (replaceScannerState && window.history.state?.modal === 'qrScanner') {
+      window.history.replaceState({ ...window.history.state, modal: 'paymentViewer' }, '', window.location.href);
+    } else if (window.history.state?.modal !== 'paymentViewer') {
+      window.history.pushState({ ...window.history.state, modal: 'paymentViewer' }, '', window.location.href);
+    }
+    setViewedStashTarget(target);
+  }, []);
+
+  const closePaymentViewer = useCallback(() => {
+    triggerHaptic('tick');
+    viewedStashTargetRef.current = null;
+    setViewedStashTarget(null);
+    if (pendingStashTarget) {
+      setPendingStashTarget(null);
+      try {
+        window.history.replaceState(
+          { tab: currentTab, customerId: selectedCustomerIdForDetail, quickEntry: false },
+          '',
+          `?tab=${currentTab}${selectedCustomerIdForDetail ? `&c=${selectedCustomerIdForDetail}` : ''}`
+        );
+      } catch {}
+    } else if (window.history.state?.modal === 'paymentViewer') {
+      window.history.back();
+    }
+  }, [pendingStashTarget, currentTab, selectedCustomerIdForDetail]);
+
   useEffect(() => {
-    // Force open dashboard on fresh load regardless of previous URL
+    const initialStash = parsePaymentStashFromUrl(window.location.search);
+    // Force open dashboard on fresh load unless arriving via a payment stash QR deep link
     setCurrentTab('home');
     setSelectedCustomerIdForDetail(null);
     setIsQuickEntryOpen(false);
-    
-    window.history.replaceState({ tab: 'home', customerId: null, quickEntry: false }, '', window.location.pathname + '?tab=home');
+
+    if (!initialStash) {
+      window.history.replaceState({ tab: 'home', customerId: null, quickEntry: false }, '', window.location.pathname + '?tab=home');
+    } else {
+      setPendingStashTarget(initialStash);
+    }
+
+    // Installed PWA link-capturing launchQueue handler
+    const winAny = window as any;
+    if (winAny?.launchQueue?.setConsumer) {
+      try {
+        winAny.launchQueue.setConsumer((launchParams: any) => {
+          if (launchParams?.targetURL) {
+            const target = parsePaymentStashFromUrl(launchParams.targetURL);
+            if (target) {
+              setBypassPublicStashForAuth(false);
+              setPendingStashTarget(target);
+              setViewedStashTarget(target);
+            }
+          }
+        });
+      } catch {}
+    }
 
     const handlePopState = (e: PopStateEvent) => {
       setAppDialog(null);
-      if (isAccentModalOpenRef.current && e.state?.modal !== 'accentPalette') {
+      const modalName = e.state?.modal;
+      if (viewedStashTargetRef.current && modalName !== 'paymentViewer') {
+        viewedStashTargetRef.current = null;
+        setViewedStashTarget(null);
+        setPendingStashTarget(null);
+      }
+      if (isQrScannerOpenRef.current && modalName !== 'qrScanner') {
+        isQrScannerOpenRef.current = false;
+        setIsQrScannerOpen(false);
+      }
+      if (
+        isPaymentStashOpenRef.current &&
+        modalName !== 'paymentDetails' &&
+        modalName !== 'qrScanner' &&
+        modalName !== 'paymentViewer'
+      ) {
+        isPaymentStashOpenRef.current = false;
+        setIsPaymentStashOpen(false);
+      }
+      if (isAccentModalOpenRef.current && modalName !== 'accentPalette') {
         isAccentModalOpenRef.current = false;
         setIsAccentModalOpen(false);
       }
@@ -1549,29 +1701,23 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
     : null;
 
   // --- 0.5 SHOW BIOMETRIC LOCK IMMEDIATELY BEFORE SKELETON LOADING ---
-  if (biometricLockTarget && (shouldShowEarlyBiometric || isBiometricEnabled(biometricLockTarget.uid)) && !biometricUnlocked) {
+  const biometricLockedNow = Boolean(
+    biometricLockTarget &&
+      (shouldShowEarlyBiometric || isBiometricEnabled(biometricLockTarget.uid)) &&
+      !biometricUnlocked
+  );
+
+  // Redirect into scanned/deep-linked user payment stash only after auth & biometric check pass
+  useEffect(() => {
+    if (user && !authLoading && !biometricLockedNow && pendingStashTarget) {
+      setViewedStashTarget(pendingStashTarget);
+    }
+  }, [user, authLoading, biometricLockedNow, pendingStashTarget]);
+
+  if (biometricLockedNow && biometricLockTarget) {
     return (
       <>
-        <Toaster
-          theme={theme}
-          position="bottom-center"
-          offset={{ bottom: 24 }}
-          mobileOffset={{ bottom: 76, left: 16, right: 16 }}
-          duration={2500}
-          visibleToasts={2}
-          gap={8}
-          toastOptions={{
-            className: 'sonner-custom-toast',
-            style: {
-              backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
-              backdropFilter: 'blur(28px) saturate(190%)',
-              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-              color: theme === 'dark' ? '#FAFAFA' : '#09090B',
-              border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
-              boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
-            }
-          }}
-        />
+        <AppToaster theme={theme} bottomOffset={24} mobileBottomOffset={76} />
         <BiometricLockScreen
           userId={biometricLockTarget.uid}
           userEmail={biometricLockTarget.email}
@@ -1603,23 +1749,32 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
   if (authLoading) {
     return (
       <>
-        <Toaster 
-          theme={theme} 
-          position="bottom-center"
-          duration={2500}
-          toastOptions={{ 
-            className: 'sonner-custom-toast',
-            style: {
-              backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
-              backdropFilter: 'blur(28px) saturate(190%)',
-              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-              color: theme === 'dark' ? '#FAFAFA' : '#09090B',
-              border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
-              boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
-            }
-          }} 
-        />
+        <AppToaster theme={theme} />
         <AppShellSkeleton />
+      </>
+    );
+  }
+
+  // --- 1. STANDALONE READ-ONLY PAYMENT STASH WEBSITE (FROM EXTERNAL QR / LINK) ---
+  if (!user && pendingStashTarget && !bypassPublicStashForAuth) {
+    return (
+      <>
+        <AppToaster theme={theme} />
+        <StandalonePaymentStashPage
+          ownerUid={pendingStashTarget.ownerUid}
+          inlineFallback={pendingStashTarget.inlineProfile}
+          lang={lang}
+          onLangChange={handleLangChange}
+          theme={theme}
+          onThemeChange={(nextTheme) => handleThemeChange(nextTheme)}
+          onContinueToApp={() => {
+            setBypassPublicStashForAuth(true);
+            setPendingStashTarget(null);
+            try {
+              window.history.replaceState({ tab: 'home', customerId: null, quickEntry: false }, '', window.location.pathname + '?tab=home');
+            } catch {}
+          }}
+        />
       </>
     );
   }
@@ -1636,22 +1791,7 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
           <div className="app-ambient-grid" />
           <div className="app-ambient-noise" />
         </div>
-        <Toaster
-          theme={theme}
-          position="bottom-center"
-          duration={2500}
-          toastOptions={{
-            className: 'sonner-custom-toast',
-            style: {
-              backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
-              backdropFilter: 'blur(28px) saturate(190%)',
-              WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-              color: theme === 'dark' ? '#FAFAFA' : '#09090B',
-              border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
-              boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
-            }
-          }}
-        />
+        <AppToaster theme={theme} />
 
         {/* Minimal Top Utility Bar */}
         <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between gap-3">
@@ -1838,26 +1978,7 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
         <div className="app-ambient-noise" />
       </div>
 
-      <Toaster 
-        theme={theme} 
-        position="bottom-center" 
-        offset={{ bottom: 24 }}
-        mobileOffset={{ bottom: 84, left: 16, right: 16 }}
-        duration={2500}
-        visibleToasts={2}
-        gap={8}
-        toastOptions={{
-          className: 'sonner-custom-toast',
-          style: {
-            backgroundColor: theme === 'dark' ? 'rgba(var(--theme-bg-surface-rgb, 18, 18, 22), 0.97)' : 'rgba(var(--theme-light-surface-rgb, 255, 255, 255), 0.97)',
-            backdropFilter: 'blur(28px) saturate(190%)',
-            WebkitBackdropFilter: 'blur(28px) saturate(190%)',
-            color: theme === 'dark' ? '#FAFAFA' : '#09090B',
-            border: theme === 'dark' ? '1px solid rgba(var(--accent-rgb, 16, 185, 129), 0.32)' : '1px solid rgba(var(--accent-rgb, 5, 150, 105), 0.28)',
-            boxShadow: theme === 'dark' ? '0 24px 48px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(var(--accent-rgb, 16, 185, 129), 0.18)' : '0 20px 40px -10px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(var(--accent-rgb, 5, 150, 105), 0.14)'
-          }
-        }}
-      />
+      <AppToaster theme={theme} bottomOffset={24} mobileBottomOffset={84} />
 
       {/* DESKTOP ONLY: Left Sidebar (Floating Pill-Sculpted Executive Rail) */}
       <aside className="hidden md:flex flex-col w-60 lg:w-64 shrink-0 sticky top-3 md:m-3 md:mr-0 h-[calc(100vh-1.5rem)] rounded-3xl exec-sidebar z-20 transition-colors justify-between p-4 lg:p-5 select-none overflow-hidden">
@@ -2260,6 +2381,7 @@ updateSettings={updateSettings}
           onToggleTagChart={handleToggleTagChart}
           tagConfig={tagConfig}
           saveTagConfig={saveTagConfig}
+          onOpenPaymentStash={openPaymentDetails}
         />
   )}
 
@@ -2446,6 +2568,49 @@ updateSettings={updateSettings}
     lang={lang}
     tagConfig={tagConfig}
     onSaveTagConfig={saveTagConfig}
+  />
+
+  {/* OWNER PAYMENT DETAILS MODAL */}
+  <PaymentStashModal
+    isOpen={isPaymentStashOpen}
+    onClose={closePaymentDetails}
+    ownerUid={user.uid}
+    ownerName={resolvedUserName || user.email?.split('@')[0] || 'ChallanTrack Owner'}
+    ownerPhotoUrl={user?.photoURL || user?.providerData?.find((p) => p?.photoURL)?.photoURL || null}
+    lang={lang}
+    onOpenScanner={openQrScanner}
+    onOpenTarget={(target) => openPaymentViewer(target, false)}
+  />
+
+  {/* QR SCANNER MODAL */}
+  <QrScannerModal
+    isOpen={isQrScannerOpen}
+    onClose={closeQrScanner}
+    lang={lang}
+    onScanned={(target) => {
+      isQrScannerOpenRef.current = false;
+      setIsQrScannerOpen(false);
+      openPaymentViewer(target, true);
+    }}
+  />
+
+  {/* VIEW PAYMENT DETAILS MODAL */}
+  <PaymentStashViewerModal
+    isOpen={Boolean(viewedStashTarget)}
+    ownerUid={viewedStashTarget?.ownerUid || ''}
+    inlineFallback={viewedStashTarget?.inlineProfile || null}
+    lang={lang}
+    onClose={closePaymentViewer}
+    onScanAnother={() => {
+      viewedStashTargetRef.current = null;
+      setViewedStashTarget(null);
+      if (window.history.state?.modal === 'paymentViewer') {
+        window.history.replaceState({ ...window.history.state, modal: 'qrScanner' }, '', window.location.href);
+        setIsQrScannerOpen(true);
+      } else {
+        openQrScanner();
+      }
+    }}
   />
 
   {/* MOBILE / TABLET CALCULATOR NUMERIC KEYPAD (7-8-9 Top Row) */}

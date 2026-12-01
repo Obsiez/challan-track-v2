@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useDeferredValue } from 'react';
 import {
   GraphStar,
   Plus,
@@ -26,6 +26,7 @@ import {
   PAYMENT_TAGS,
   CUSTOM_TAG_COLORS,
   CUSTOM_TAG_ICONS,
+  ALL_TAG_ICONS,
   TAG_LIMITS,
   getCustomTagIconComponent,
   getTagCounts,
@@ -71,6 +72,52 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [draft, setDraft] = useState<CustomTagDraft | null>(null);
   const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
+  const [iconSearchQuery, setIconSearchQuery] = useState('');
+  const deferredIconSearch = useDeferredValue(iconSearchQuery);
+  const [visibleIconCount, setVisibleIconCount] = useState(90);
+  const iconGridScrollRef = useRef<HTMLDivElement>(null);
+  const iconSentinelRef = useRef<HTMLDivElement>(null);
+
+  const filteredIconOptions = useMemo(() => {
+    const q = deferredIconSearch.trim().toLowerCase();
+    if (!q) return ALL_TAG_ICONS;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return ALL_TAG_ICONS.filter((opt) => tokens.every((tok) => opt.searchKey.includes(tok)));
+  }, [deferredIconSearch]);
+
+  useEffect(() => {
+    if (!isIconPickerOpen) {
+      setIconSearchQuery('');
+      setVisibleIconCount(90);
+      return;
+    }
+    setVisibleIconCount(90);
+  }, [isIconPickerOpen]);
+
+  useEffect(() => {
+    setVisibleIconCount(90);
+    if (iconGridScrollRef.current) {
+      iconGridScrollRef.current.scrollTop = 0;
+    }
+  }, [deferredIconSearch]);
+
+  useEffect(() => {
+    if (!isIconPickerOpen) return;
+    const sentinel = iconSentinelRef.current;
+    const root = iconGridScrollRef.current;
+    if (!sentinel || !root || visibleIconCount >= filteredIconOptions.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleIconCount((prev) => Math.min(filteredIconOptions.length, prev + 90));
+        }
+      },
+      { root, rootMargin: '220px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [isIconPickerOpen, visibleIconCount, filteredIconOptions.length]);
   const [autoPickedHex, setAutoPickedHex] = useState<string | null>(null);
   const [deleteConfirmTag, setDeleteConfirmTag] = useState<CustomTagDefinition | null>(null);
   const [optimizingImg, setOptimizingImg] = useState(false);
@@ -399,7 +446,6 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
       ...tagConfig,
       customTags: tagConfig.customTags.filter((c) => c.id !== targetId),
     });
-    toast.success(isBn ? 'কাস্টম ট্যাগ মুছে ফেলা হয়েছে' : 'Custom tag deleted');
   };
 
   const openCreateForm = () => {
@@ -574,15 +620,6 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
       customTags: nextCustomTags,
     });
     closeDraftToManageList();
-    toast.success(
-      draft.id
-        ? isBn
-          ? 'ট্যাগ আপডেট হয়েছে'
-          : 'Tag updated'
-        : isBn
-        ? 'নতুন কাস্টম ট্যাগ সংরক্ষিত হয়েছে'
-        : 'Custom tag created'
-    );
   };
 
   const toggleDefaultGridLayout = () => {
@@ -1528,7 +1565,9 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
                     {isBn ? 'নেটিভ আইকন লাইব্রেরি' : 'Native Icon Library'}
                   </span>
                   <h3 className="font-display text-base sm:text-lg font-bold text-slate-950 dark:text-white tracking-tight truncate">
-                    {isBn ? 'একটি আইকন নির্বাচন করুন (৫০টি)' : 'Choose an Icon (50)'}
+                    {isBn
+                      ? `একটি আইকন নির্বাচন করুন (${formatNumber(filteredIconOptions.length, lang)}টি)`
+                      : `Choose an Icon (${formatNumber(filteredIconOptions.length, lang)})`}
                   </h3>
                 </div>
                 <button
@@ -1541,39 +1580,80 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain hide-scrollbar p-4 sm:p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-                <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
-                  {CUSTOM_TAG_ICONS.map(({ id: iconId, icon: IconItem, label }) => {
-                    const isSelected = !draft.logoDataUrl && draft.iconName === iconId;
-                    return (
-                      <button
-                        key={iconId}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic('tick');
-                          setDraft({
-                            ...draft,
-                            iconName: iconId,
-                            logoDataUrl: null,
-                            imageOnly: false,
-                          });
-                          setLogoInfo(null);
-                          setAutoPickedHex(null);
-                          closeIconPicker();
-                        }}
-                        title={label}
-                        aria-label={`Select ${label} icon`}
-                        className={`h-12 rounded-2xl flex items-center justify-center border transition-all cursor-pointer touch-press ${
-                          isSelected
-                            ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-sm'
-                            : 'surface-subcard hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] text-slate-950 dark:text-white'
-                        }`}
-                      >
-                        <IconItem className="w-5 h-5 stroke-[1.6]" />
-                      </button>
-                    );
-                  })}
+              {/* Search Bar for Icon Library */}
+              <div className="px-4 sm:px-5 pt-3 pb-1 shrink-0">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 stroke-[1.5] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={iconSearchQuery}
+                    onChange={(e) => setIconSearchQuery(e.target.value)}
+                    placeholder={isBn ? 'আইকনের নাম দিয়ে খুঁজুন...' : 'Search icons...'}
+                    className="w-full pl-10 pr-9 py-2 rounded-full surface-subcard border text-slate-950 dark:text-white text-xs font-semibold outline-none focus:border-slate-900/30 dark:focus:border-white/30 transition-colors"
+                  />
+                  {iconSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tick');
+                        setIconSearchQuery('');
+                      }}
+                      aria-label="Clear icon search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5 stroke-[1.5]" />
+                    </button>
+                  )}
                 </div>
+              </div>
+
+              <div
+                ref={iconGridScrollRef}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain hide-scrollbar p-4 sm:p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              >
+                {filteredIconOptions.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                    {isBn ? 'কোনো মিল পাওয়া যায়নি' : 'No matching icons found'}
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
+                      {filteredIconOptions.slice(0, visibleIconCount).map(({ id: iconId, icon: IconItem, label }) => {
+                        const isSelected = !draft.logoDataUrl && draft.iconName === iconId;
+                        return (
+                          <button
+                            key={iconId}
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic('tick');
+                              setDraft({
+                                ...draft,
+                                iconName: iconId,
+                                logoDataUrl: null,
+                                imageOnly: false,
+                              });
+                              setLogoInfo(null);
+                              setAutoPickedHex(null);
+                              closeIconPicker();
+                            }}
+                            title={label}
+                            aria-label={`Select ${label} icon`}
+                            className={`h-12 rounded-2xl flex items-center justify-center border transition-all cursor-pointer touch-press ${
+                              isSelected
+                                ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-sm'
+                                : 'surface-subcard hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] text-slate-950 dark:text-white'
+                            }`}
+                          >
+                            <IconItem className="w-5 h-5 stroke-[1.6]" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {visibleIconCount < filteredIconOptions.length && (
+                      <div ref={iconSentinelRef} className="h-8 w-full" aria-hidden="true" />
+                    )}
+                  </>
+                )}
               </div>
             </div>
           </div>

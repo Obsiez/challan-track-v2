@@ -143,4 +143,37 @@ export interface UserTagConfig {
   updatedAt?: string;
 }
 
+export type MfsPresetProviderId = 'bkash' | 'mcash' | 'nagad' | 'upay' | 'rocket' | 'gpay' | 'other';
+
+export interface MfsAccountEntry {
+  id: string;
+  provider: MfsPresetProviderId;
+  customName?: string;
+  customIcon?: string;
+  customLogoUrl?: string | null;
+  number: string;
+  accountType?: 'personal' | 'agent' | 'merchant';
+}
+
+export interface BankAccountEntry {
+  id: string;
+  bankId: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  branchName?: string;
+  routingNumber?: string;
+  logoUrl?: string | null;
+}
+
+export interface PaymentStashProfile {
+  ownerUid: string;
+  qrId?: string;
+  ownerName: string;
+  ownerPhotoUrl?: string | null;
+  mfsAccounts: MfsAccountEntry[];
+  bankAccounts: BankAccountEntry[];
+  updatedAt: string;
+}
+
 

@@ -474,7 +474,6 @@ export default function GoalsManager({
       setSelectedGoal(prev => prev ? { ...prev, title: trimmed } : null);
       closeRenameGoal();
       triggerHaptic('single');
-      toast.success(lang === 'bn' ? 'লক্ষ্যের শিরোনাম আপডেট করা হয়েছে' : 'Goal title updated successfully');
     } catch (err) {
       console.error(err);
       toast.error(lang === 'bn' ? 'শিরোনাম আপডেট করতে ব্যর্থ হয়েছে' : 'Failed to update goal title');
@@ -493,7 +492,6 @@ export default function GoalsManager({
       setSelectedGoal(prev => prev ? { ...prev, notes: trimmed || undefined } : null);
       setIsEditingGoalNotes(false);
       triggerHaptic('single');
-      toast.success(lang === 'bn' ? 'নোট সংরক্ষণ করা হয়েছে' : 'Notes updated successfully');
     } catch (err) {
       console.error(err);
       toast.error(lang === 'bn' ? 'নোট আপডেট করতে ব্যর্থ হয়েছে' : 'Failed to update notes');
@@ -516,7 +514,6 @@ export default function GoalsManager({
       await editGoalContribution(selectedGoal.id, contribId, parsedAmount, editContribNote);
       closeEditContributionModal();
       triggerHaptic('single');
-      toast.success(lang === 'bn' ? 'জমার বিবরণ আপডেট করা হয়েছে' : 'Contribution updated successfully');
     } catch (err) {
       console.error(err);
       toast.error(lang === 'bn' ? 'আপডেট করতে ব্যর্থ হয়েছে' : 'Failed to update contribution');
@@ -533,7 +530,6 @@ export default function GoalsManager({
       await deleteGoalContribution(selectedGoal.id, contribId);
       closeDeleteContributionModal();
       triggerHaptic('single');
-      toast.success(lang === 'bn' ? 'জমা মুছে ফেলা হয়েছে' : 'Contribution deleted successfully');
     } catch (err) {
       console.error(err);
       toast.error(lang === 'bn' ? 'মুছে ফেলতে ব্যর্থ হয়েছে' : 'Failed to delete contribution');

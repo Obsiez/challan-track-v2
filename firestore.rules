@@ -15,5 +15,17 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
     }
+
+    // Public payment details profiles shared via owner QR codes
+    match /payment_stashes/{userId} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Short QR ID -> owner UID directory for Payment Details lookup
+    match /payment_qr_ids/{qrId} {
+      allow read: if true;
+      allow write: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
+    }
   }
 }

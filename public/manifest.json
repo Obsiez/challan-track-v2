@@ -1,10 +1,17 @@
 {
+  "id": "/",
   "name": "Challan Track",
   "short_name": "ChallanTrack",
   "description": "Modern atmospheric ledger for tracking client dues, cash collections, and savings goals.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
+  "handle_links": "preferred",
+  "capture_links": "existing-client-navigate",
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
   "background_color": "#070B13",
   "theme_color": "#070B13",
   "icons": [

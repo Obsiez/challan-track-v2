@@ -120,6 +120,10 @@
     "/users/{userId}/tag_config/{configId}": {
       "schema": "TagConfig",
       "description": "Per-account custom tag configuration and logos"
+    },
+    "/payment_stashes/{userId}": {
+      "schema": "PaymentStashProfile",
+      "description": "Publicly readable payment stash (MFS and bank details) shared via owner QR"
     }
   }
 }

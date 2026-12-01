@@ -1,11 +1,11 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { Customer, Transaction } from '../types';
+import { Customer, PaymentStashProfile, Transaction } from '../types';
 import { 
 	Search, UserPlus, Phone, ArrowUpRight, ArrowDownLeft, ReceiptText, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Pin, 
 	MessageSquare, MessageCircleMore, CircleEllipsis, Trash2, Pencil, RefreshCw, X, UserMinus, Plus, Minus, ShieldCheck, 
 	AlertTriangle, ArrowLeftRight, Check, Trash, Users, Send, ArrowLeft, ArrowUpDown, Delete,
 	BookUser, Download, Share2, Copy, MoreHorizontal, Archive, RotateCcw,
-	History, FileText, Info, CreditCard, Calendar, Camera, UserRound
+	History, FileText, Info, CreditCard, Calendar, Camera, UserRound, SmartphoneNfc, Landmark
 } from 'lucide-react';
 import { 
   generateReceiptPng, 
@@ -40,6 +40,12 @@ import TransactionDatePicker, {
   getTodayDateStr,
   buildTransactionDateFromStr,
 } from './TransactionDatePicker';
+import { auth } from '../firebase';
+import {
+  fetchPaymentStashForViewer,
+  formatPaymentDetailsForMessage,
+  loadLocalPaymentStash,
+} from '../lib/paymentStash';
 
 const WhatsAppIcon = () => (
 	<svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" className="shrink-0">
@@ -939,6 +945,55 @@ const CustomerManager = React.memo(function CustomerManager({
     localStorage.setItem('selected_reminder_template', String(selectedTemplate));
   }, [selectedTemplate]);
 
+  // Payment Details attachment toggles for quick reminder templates
+  const [includeMfsInTemplate, setIncludeMfsInTemplate] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('reminder_template_include_mfs') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [includeBankInTemplate, setIncludeBankInTemplate] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('reminder_template_include_bank') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [ownerPaymentDetails, setOwnerPaymentDetails] = useState<PaymentStashProfile | null>(() => {
+    const uid = auth.currentUser?.uid || (typeof localStorage !== 'undefined' && localStorage.getItem('local_guest_session') === 'true' ? 'local-guest-session' : '');
+    return uid ? loadLocalPaymentStash(uid) : null;
+  });
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('reminder_template_include_mfs', String(includeMfsInTemplate));
+    } catch {}
+  }, [includeMfsInTemplate]);
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('reminder_template_include_bank', String(includeBankInTemplate));
+    } catch {}
+  }, [includeBankInTemplate]);
+
+  React.useEffect(() => {
+    const uid = auth.currentUser?.uid || (typeof localStorage !== 'undefined' && localStorage.getItem('local_guest_session') === 'true' ? 'local-guest-session' : '');
+    if (uid) {
+      const local = loadLocalPaymentStash(uid);
+      if (local) setOwnerPaymentDetails(local);
+      fetchPaymentStashForViewer(uid, local).then((res) => {
+        if (res) setOwnerPaymentDetails(res);
+      });
+    }
+    const handleUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<PaymentStashProfile>).detail;
+      if (detail) setOwnerPaymentDetails(detail);
+    };
+    window.addEventListener('challan-payment-details-updated', handleUpdated);
+    return () => window.removeEventListener('challan-payment-details-updated', handleUpdated);
+  }, []);
+
  // Transaction Edit/Delete Modal states
  
   const [phoneWarningCustomer, setPhoneWarningCustomer] = useState<Customer | null>(null);
@@ -1622,7 +1677,6 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
               onSelect: (chosen: string, finalName?: string) => {
                 onPickPhone(chosen);
                 if (onPickName && (finalName || rawName)) onPickName(finalName || rawName);
-                toast.success(lang === 'bn' ? 'নম্বর সফলভাবে নেওয়া হয়েছে' : 'Contact number selected');
               }
             });
             return;
@@ -1635,7 +1689,6 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
             onPickName(rawName);
           }
           triggerHaptic('single');
-          toast.success(lang === 'bn' ? 'নম্বর সফলভাবে নেওয়া হয়েছে' : 'Contact number selected');
         }
       } catch (err: any) {
         if (err?.name !== 'AbortError') {
@@ -2069,23 +2122,37 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
  // Generate message text based on selected template index
   const getMessageText = (c: Customer, templateIdx: number) => {
+    let baseText = '';
     if (lang === 'bn') {
       if (templateIdx === 1) {
-        return `আসসালামু আলাইকুম ${c.name}। আপনার কাছে আমাদের বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। সম্ভব হলে অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`;
+        baseText = `আসসালামু আলাইকুম ${c.name}। আপনার কাছে আমাদের বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। সম্ভব হলে অনুগ্রহ করে দ্রুত পরিশোধ করুন। ধন্যবাদ!`;
       } else if (templateIdx === 2) {
-        return `আসসালামু আলাইকুম ${c.name}। আশা করি ভালো আছেন। আপনার বকেয়া হিসাব ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')} পরিশোধ বা সমন্বয় করার অনুরোধ রইল। ধন্যবাদ!`;
+        baseText = `আসসালামু আলাইকুম ${c.name}। আশা করি ভালো আছেন। আপনার বকেয়া হিসাব ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')} পরিশোধ বা সমন্বয় করার অনুরোধ রইল। ধন্যবাদ!`;
       } else {
-        return `প্রিয় ${c.name}। আপনার মোট বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। অনুগ্রহ করে দ্রুত পরিশোধ করার জন্য অনুরোধ করা হলো। ধন্যবাদ!`;
+        baseText = `প্রিয় ${c.name}। আপনার মোট বকেয়া পাওনা ${currencySymbol}${formatNumber(c.outstandingDue, 'bn')}। অনুগ্রহ করে দ্রুত পরিশোধ করার জন্য অনুরোধ করা হলো। ধন্যবাদ!`;
       }
     } else {
       if (templateIdx === 1) {
-        return `Hi ${c.name}, a friendly reminder that your outstanding balance is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Please clear it at your earliest convenience. Thanks!`;
+        baseText = `Hi ${c.name}, a friendly reminder that your outstanding balance is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Please clear it at your earliest convenience. Thanks!`;
       } else if (templateIdx === 2) {
-        return `Hi ${c.name}, hope you are doing well. According to our ledger, your outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Kindly settle this balance. Thanks!`;
+        baseText = `Hi ${c.name}, hope you are doing well. According to our ledger, your outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. Kindly settle this balance. Thanks!`;
       } else {
-        return `Dear ${c.name}, your total outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. We request you to clear it as soon as possible. Thank you!`;
+        baseText = `Dear ${c.name}, your total outstanding due is ${currencySymbol}${formatNumber(c.outstandingDue, 'en')}. We request you to clear it as soon as possible. Thank you!`;
       }
     }
+
+    if ((includeMfsInTemplate || includeBankInTemplate) && ownerPaymentDetails) {
+      const paymentBlock = formatPaymentDetailsForMessage(ownerPaymentDetails, {
+        includeMfs: includeMfsInTemplate,
+        includeBank: includeBankInTemplate,
+        lang,
+      });
+      if (paymentBlock) {
+        return `${baseText}\n\n${paymentBlock}`;
+      }
+    }
+
+    return baseText;
   };
 
   // Generate customized shareable WhatsApp link
@@ -2098,7 +2165,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   return `https://wa.me/${phoneNum}?text=${encodedText}`;
   }
   return `sms:${c.phone}?body=${encodedText}`;
-  }, [lang, selectedTemplate, currencySymbol]);
+  }, [lang, selectedTemplate, currencySymbol, includeMfsInTemplate, includeBankInTemplate, ownerPaymentDetails]);
 
   const handleCardWhatsApp = React.useCallback((c: Customer) => {
     if (!c.phone || !c.phone.trim()) {
@@ -2662,7 +2729,6 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
          photoUrl: editPhotoUrl
        });
        setIsEditingCustomer(false);
-       toast.success(lang === 'bn' ? 'তথ্য আপডেট করা হয়েছে' : 'Profile updated');
      } catch (err) {
        if (err && (err as any).message === 'DUPLICATE_NAME') {
          setEditError(lang === 'bn' ? 'এই নামের গ্রাহক ইতিমধ্যে খতিয়ানে সংরক্ষিত আছে।' : 'A customer with this name already exists.');
@@ -3211,8 +3277,60 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
         </button>
       </div>
       
+      {/* Attach Payment Details (MFS / Bank) to Template */}
+      <div className="mb-3 pt-2.5 border-t border-slate-900/[0.06] dark:border-white/[0.06] space-y-2">
+        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          {lang === 'bn' ? 'মেসেজে পেমেন্ট তথ্য যুক্ত করুন:' : 'Attach Payment Details:'}
+        </div>
+        {(ownerPaymentDetails && (ownerPaymentDetails.mfsAccounts.length > 0 || ownerPaymentDetails.bankAccounts.length > 0)) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {ownerPaymentDetails.mfsAccounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tick');
+                  setIncludeMfsInTemplate((v) => !v);
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all touch-press border ${
+                  includeMfsInTemplate
+                    ? 'bg-slate-950 text-white border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-2xs'
+                    : 'bg-white/70 dark:bg-white/[0.04] border-slate-200/70 dark:border-white/[0.08] text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {includeMfsInTemplate ? <Check className="w-3.5 h-3.5 stroke-[1.75]" /> : <SmartphoneNfc className="w-3.5 h-3.5 stroke-[1.4]" />}
+                <span>{lang === 'bn' ? 'মোবাইল ব্যাংকিং (MFS)' : 'Include MFS'}</span>
+              </button>
+            )}
+
+            {ownerPaymentDetails.bankAccounts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tick');
+                  setIncludeBankInTemplate((v) => !v);
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all touch-press border ${
+                  includeBankInTemplate
+                    ? 'bg-slate-950 text-white border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-2xs'
+                    : 'bg-white/70 dark:bg-white/[0.04] border-slate-200/70 dark:border-white/[0.08] text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {includeBankInTemplate ? <Check className="w-3.5 h-3.5 stroke-[1.75]" /> : <Landmark className="w-3.5 h-3.5 stroke-[1.4]" />}
+                <span>{lang === 'bn' ? 'ব্যাংক অ্যাকাউন্ট' : 'Include Bank'}</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+            {lang === 'bn'
+              ? 'সেটিংস → পেমেন্ট তথ্য থেকে MFS বা ব্যাংক যোগ করলে এখানে যুক্ত করা যাবে।'
+              : 'Add MFS or bank accounts in Settings → Payment Details to include them here.'}
+          </p>
+        )}
+      </div>
+
       {/* Live Message Preview */}
-      <div className="bg-white/80 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.08] p-3.5 rounded-2xl text-xs italic text-slate-700 dark:text-slate-200 leading-relaxed font-medium">
+      <div className="bg-white/80 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.08] p-3.5 rounded-2xl text-xs italic text-slate-700 dark:text-slate-200 leading-relaxed font-medium whitespace-pre-line">
         "{getMessageText(selectedCustomer, selectedTemplate)}"
       </div>
     </div>
@@ -4934,11 +5052,6 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                   : await copyReceiptImage(receiptResult.blob);
                 if (success) {
                   setIsCopiedReceipt(true);
-                  toast.success(
-                    receiptResult.kind === 'pdf'
-                      ? (lang === 'bn' ? 'স্টেটমেন্ট টেক্সট ক্লিপবোর্ডে কপি হয়েছে' : 'Statement text copied to clipboard')
-                      : (lang === 'bn' ? 'ছবি ক্লিপবোর্ডে কপি হয়েছে (হোয়াটসঅ্যাপে পেস্ট করুন)' : 'Image copied to clipboard')
-                  );
                   setTimeout(() => setIsCopiedReceipt(false), 2500);
                 } else {
                   toast.error(lang === 'bn' ? 'কপি সমর্থিত নয়, ডাউনলোড বাটন ব্যবহার করুন' : 'Copy not supported on this browser');

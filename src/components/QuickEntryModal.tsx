@@ -207,7 +207,6 @@ function QuickEntryModalInner({
              onSelect: (chosen: string) => {
                setCustomerPhoneInput(chosen);
                if (rawName && !customerNameInput.trim()) setCustomerNameInput(rawName);
-               toast.success(lang === 'bn' ? 'নম্বর সফলভাবে নেওয়া হয়েছে' : 'Contact number selected');
              }
            });
            return;
@@ -220,7 +219,6 @@ function QuickEntryModalInner({
            setCustomerNameInput(rawName);
          }
          triggerHaptic('single');
-         toast.success(lang === 'bn' ? 'নম্বর সফলভাবে নেওয়া হয়েছে' : 'Contact number selected');
        }
      } catch (err: any) {
        if (err?.name !== 'AbortError') {

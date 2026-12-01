@@ -74,7 +74,8 @@ import {
   Star,
   Heart,
   Award,
-  LucideIcon
+  LucideIcon,
+  icons as LUCIDE_ALL_ICONS
 } from 'lucide-react';
 import { Language } from './translations';
 import { Transaction, CustomTagDefinition, UserTagConfig } from '../types';
@@ -196,9 +197,63 @@ CUSTOM_TAG_ICONS.forEach((entry) => {
   CUSTOM_TAG_ICON_MAP[entry.id] = entry.icon;
 });
 
+function formatLucideLabel(pascalId: string): string {
+  return pascalId
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Za-z])([0-9])/g, '$1 $2')
+    .trim();
+}
+
+export interface TagIconOption {
+  id: string;
+  icon: LucideIcon;
+  label: string;
+  searchKey: string;
+}
+
+const curatedIdSet = new Set<string>(CUSTOM_TAG_ICONS.map((e) => e.id));
+
+const ALL_LUCIDE_ENTRIES: TagIconOption[] = Object.entries(
+  (LUCIDE_ALL_ICONS as unknown as Record<string, LucideIcon>) || {}
+)
+  .filter(([name]) => Boolean(name && !curatedIdSet.has(name)))
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([id, icon]) => {
+    const spaced = formatLucideLabel(id);
+    return {
+      id,
+      icon,
+      label: spaced,
+      searchKey: `${id.toLowerCase()} ${spaced.toLowerCase()}`,
+    };
+  });
+
+// Register every Lucide icon into the lookup map so saved custom tags resolve seamlessly
+ALL_LUCIDE_ENTRIES.forEach((entry) => {
+  CUSTOM_TAG_ICON_MAP[entry.id] = entry.icon;
+});
+
+export const ALL_TAG_ICONS: ReadonlyArray<TagIconOption> = [
+  ...CUSTOM_TAG_ICONS.map((entry) => {
+    const spaced = formatLucideLabel(entry.id);
+    return {
+      id: entry.id,
+      icon: entry.icon,
+      label: entry.label,
+      searchKey: `${entry.id.toLowerCase()} ${spaced.toLowerCase()} ${entry.label.toLowerCase()}`,
+    };
+  }),
+  ...ALL_LUCIDE_ENTRIES,
+];
+
 export function getCustomTagIconComponent(iconName?: string | null): LucideIcon {
   if (iconName && CUSTOM_TAG_ICON_MAP[iconName]) {
     return CUSTOM_TAG_ICON_MAP[iconName];
+  }
+  const dynamicMatch =
+    iconName && (LUCIDE_ALL_ICONS as unknown as Record<string, LucideIcon>)[iconName];
+  if (dynamicMatch) {
+    return dynamicMatch;
   }
   return CircleDotDashed;
 }
@@ -308,9 +363,12 @@ export function sanitizeTagConfig(raw?: Partial<UserTagConfig> | null): UserTagC
     seenIds.add(id.toLowerCase());
 
     const safeLogo = isSafeLogoDataUrl(item.logoDataUrl) ? item.logoDataUrl : null;
+    const rawIconName = typeof item.iconName === 'string' ? item.iconName.trim() : '';
     const safeIconName =
-      typeof item.iconName === 'string' && CUSTOM_TAG_ICON_MAP[item.iconName]
-        ? item.iconName
+      rawIconName &&
+      (CUSTOM_TAG_ICON_MAP[rawIconName] ||
+        (LUCIDE_ALL_ICONS as unknown as Record<string, LucideIcon>)[rawIconName])
+        ? rawIconName
         : null;
     const color =
       typeof item.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(item.color.trim())

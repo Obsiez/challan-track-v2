@@ -1,4 +1,4 @@
-const CACHE_NAME = 'challan-track-pwa-v5';
+const CACHE_NAME = 'challan-track-pwa-v6';
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',

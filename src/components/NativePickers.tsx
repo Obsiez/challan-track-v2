@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Calendar, Clock, ChevronLeft, ChevronRight, ChevronDown, Check, X, Search, User, CreditCard, Delete
+  Calendar, Clock, ChevronLeft, ChevronRight, ChevronDown, Check, X, Search, User, CreditCard, Delete, Landmark
 } from 'lucide-react';
 import { Customer } from '../types';
 import { Language, formatNumber } from '../lib/translations';
@@ -10,6 +10,7 @@ import { playWheelTick, unlockWheelAudio } from '../lib/sounds';
 import { cleanBangladeshiPhone } from '../lib/phoneUtils';
 import { matchesPhonetic, isPhoneticSearchEnabled } from '../lib/phonetics';
 import { useCurrency } from '../lib/currency';
+import { BANGLADESH_BANKS, BankDatabaseItem, getBankLogoUrl } from '../lib/paymentStash';
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
 
 const MONTH_NAMES_EN = [
@@ -1683,6 +1684,328 @@ export function NativeCustomerPicker({
                 <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2.5 bg-white/40 dark:bg-white/[0.02] shrink-0">
                   <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
                     {formatNumber(filteredCustomers.length, lang)} {lang === 'bn' ? 'জন গ্রাহক' : (filteredCustomers.length === 1 ? 'customer' : 'customers')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tick');
+                      setIsOpen(false);
+                    }}
+                    className="px-4 py-2 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.1] dark:bg-white/[0.08] dark:hover:bg-white/[0.14] text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                  >
+                    {lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+      </ModalPortal>
+    </>
+  );
+}
+
+/* ============================================================================
+ * 5. NATIVE BANK PICKER (Searchable Bangladesh Bank Database Picker)
+ * ============================================================================ */
+interface NativeBankPickerProps {
+  bankId: string;
+  bankName: string;
+  onChange: (bankId: string, bankName: string) => void;
+  lang: Language;
+  title?: string;
+  placeholder?: string;
+  triggerClassName?: string;
+  id?: string;
+}
+
+export function NativeBankPicker({
+  bankId,
+  bankName,
+  onChange,
+  lang,
+  title,
+  placeholder,
+  triggerClassName,
+  id
+}: NativeBankPickerProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  useModalScrollLock(isOpen);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setQuery('');
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen]);
+
+  const filteredBanks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return BANGLADESH_BANKS;
+    const usePhonetic = isPhoneticSearchEnabled();
+    return BANGLADESH_BANKS.filter((bank: BankDatabaseItem) => {
+      const haystacks = [bank.name, bank.shortName, ...bank.aliases];
+      return haystacks.some((item) => {
+        const lower = item.toLowerCase();
+        if (lower.includes(q)) return true;
+        return usePhonetic ? matchesPhonetic(item, q) : false;
+      });
+    });
+  }, [query]);
+
+  const hasExactPresetMatch = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return BANGLADESH_BANKS.some(
+      (b) => b.name.toLowerCase() === q || b.shortName.toLowerCase() === q
+    );
+  }, [query]);
+
+  const selectedBank = BANGLADESH_BANKS.find((b) => b.id === bankId);
+  const selectedBankLogo = getBankLogoUrl(bankId, bankName);
+  const displayLabel = selectedBank
+    ? selectedBank.name
+    : bankId === 'custom'
+    ? (bankName.trim() || (lang === 'bn' ? 'অন্যান্য ব্যাংক' : 'Other Bank'))
+    : bankName.trim();
+
+  return (
+    <>
+      <button
+        type="button"
+        id={id}
+        onClick={() => {
+          triggerHaptic('single');
+          setIsOpen(true);
+        }}
+        className={
+          triggerClassName ||
+          'w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl text-slate-950 dark:text-white text-sm font-bold outline-none hover:border-slate-900/20 dark:hover:border-white/20 transition-colors flex items-center justify-between gap-2 cursor-pointer text-left touch-press'
+        }
+      >
+        <span className={`truncate flex items-center gap-2.5 min-w-0 ${displayLabel ? 'font-bold text-slate-950 dark:text-white' : 'font-normal text-slate-400 dark:text-slate-500'}`}>
+          {selectedBankLogo ? (
+            <span className="w-6 h-6 aspect-square flex items-center justify-center shrink-0">
+              <img
+                src={selectedBankLogo}
+                alt={displayLabel || 'Bank logo'}
+                className="max-w-full max-h-full w-auto h-auto object-contain block"
+                draggable={false}
+              />
+            </span>
+          ) : (
+            <Landmark className="w-4 h-4 shrink-0 opacity-70 stroke-[1.35]" />
+          )}
+          <span className="truncate">
+            {displayLabel || placeholder || (lang === 'bn' ? 'ব্যাংক নির্বাচন করুন' : 'Select bank')}
+          </span>
+        </span>
+        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 stroke-[1.5]" />
+      </button>
+
+      <ModalPortal lockScroll={false}>
+        <AnimatePresence>
+          {isOpen && (
+            <div className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 [backdrop-filter:blur(16px)] [-webkit-backdrop-filter:blur(16px)]"
+                onClick={() => setIsOpen(false)}
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 28, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 22, scale: 0.985 }}
+                transition={MODAL_SHEET_SPRING}
+                style={{ willChange: 'transform, opacity' }}
+                onClick={(e) => e.stopPropagation()}
+                className="glass-modal w-full sm:max-w-md rounded-t-[2rem] sm:rounded-[28px] border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[85dvh]"
+              >
+                <div className="flex items-center justify-center pt-3 pb-1 sm:hidden shrink-0 w-full mx-auto">
+                  <div className="w-10 h-1 bg-slate-400/40 dark:bg-white/20 rounded-full mx-auto" />
+                </div>
+
+                {/* Header */}
+                <div className="px-5 pt-3 sm:pt-5 pb-3.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
+                  <div className="min-w-0">
+                    <span className={lang === 'bn' ? 'text-[11px] font-bold text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>
+                      {lang === 'bn' ? 'ব্যাংক তালিকা' : 'Bank Directory'}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-slate-950 dark:text-white mt-0.5 truncate">
+                      {title || (lang === 'bn' ? 'ব্যাংক নির্বাচন করুন' : 'Select Bank')}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tick');
+                      setIsOpen(false);
+                    }}
+                    className="w-8 h-8 rounded-full bg-slate-900/[0.05] hover:bg-slate-900/[0.1] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-700 dark:text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                    aria-label="Close"
+                  >
+                    <X className="w-4 h-4 stroke-[1.25]" />
+                  </button>
+                </div>
+
+                {/* Search Field */}
+                <div className="px-4 sm:px-5 pt-3.5 pb-2 shrink-0">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 stroke-[1.35] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={lang === 'bn' ? 'ব্যাংকের নাম লিখে খুঁজুন...' : 'Search bank name...'}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-full surface-subcard border text-slate-950 dark:text-white text-xs font-semibold outline-none focus:border-slate-900/30 dark:focus:border-white/30 transition-colors"
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tick');
+                          setQuery('');
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-950 dark:hover:text-white cursor-pointer transition-colors"
+                      >
+                        <Delete className="w-3.5 h-3.5 stroke-[1.25]" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bank List */}
+                <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar px-4 sm:px-5 pt-1 pb-3 space-y-2">
+                  {query.trim() && !hasExactPresetMatch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('single');
+                        onChange('custom', query.trim());
+                        setIsOpen(false);
+                      }}
+                      className="w-full p-3.5 rounded-2xl border border-dashed border-slate-400/50 dark:border-white/20 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] text-left flex items-center justify-between gap-3 cursor-pointer touch-press transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+                          {lang === 'bn' ? 'কাস্টম ব্যাংক ব্যবহার করুন' : 'Use custom bank name'}
+                        </div>
+                        <div className="text-xs font-bold text-slate-950 dark:text-white truncate mt-0.5">
+                          “{query.trim()}”
+                        </div>
+                      </div>
+                      <Landmark className="w-4 h-4 text-slate-400 shrink-0 stroke-[1.35]" />
+                    </button>
+                  )}
+
+                  {filteredBanks.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {lang === 'bn' ? 'তালিকায় এই নামে কোনো ব্যাংক পাওয়া যায়নি' : 'No matching bank found in the list'}
+                    </div>
+                  ) : (
+                    filteredBanks.map((bank) => {
+                      const isSelected = bankId === bank.id;
+                      const bankLogo = getBankLogoUrl(bank.id, bank.name);
+                      return (
+                        <button
+                          key={bank.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('single');
+                            onChange(bank.id, bank.name);
+                            setIsOpen(false);
+                          }}
+                          className={`w-full p-3.5 rounded-2xl transition-all duration-150 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.98] ${
+                            isSelected
+                              ? 'bg-slate-950 text-white border-2 border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-sm'
+                              : 'surface-subcard border hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div className="w-9 h-9 aspect-square flex items-center justify-center shrink-0">
+                              {bankLogo ? (
+                                <img
+                                  src={bankLogo}
+                                  alt={bank.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="max-w-full max-h-full w-auto h-auto object-contain block"
+                                  draggable={false}
+                                />
+                              ) : (
+                                <Landmark className="w-4 h-4 stroke-[1.35]" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold truncate">{bank.name}</div>
+                              <div
+                                className={`text-[10.5px] font-mono truncate mt-0.5 ${
+                                  isSelected ? 'text-white/75 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {bank.shortName}
+                              </div>
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-4 h-4 stroke-[1.75] shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+
+                  {/* Always-available More / Other Bank option */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('single');
+                      onChange('custom', query.trim() || '');
+                      setIsOpen(false);
+                    }}
+                    className={`w-full p-3.5 rounded-2xl transition-all duration-150 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.98] ${
+                      bankId === 'custom'
+                        ? 'bg-slate-950 text-white border-2 border-slate-950 dark:bg-white dark:text-slate-950 dark:border-white shadow-sm'
+                        : 'border border-dashed border-slate-400/50 dark:border-white/20 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.06] text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                          bankId === 'custom'
+                            ? 'bg-white text-slate-950 dark:bg-slate-950 dark:text-white'
+                            : 'bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <Landmark className="w-4 h-4 stroke-[1.35]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold truncate">
+                          {lang === 'bn' ? 'অন্যান্য ব্যাংক' : 'Other Bank'}
+                        </div>
+                        <div
+                          className={`text-[10.5px] truncate mt-0.5 ${
+                            bankId === 'custom' ? 'text-white/75 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {lang === 'bn' ? 'তালিকার বাইরে থাকা ব্যাংকের নাম লিখুন' : 'Enter another bank name'}
+                        </div>
+                      </div>
+                    </div>
+                    {bankId === 'custom' && <Check className="w-4 h-4 stroke-[1.75] shrink-0" />}
+                  </button>
+                </div>
+
+                {/* Footer */}
+                <div className="px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2.5 bg-white/40 dark:bg-white/[0.02] shrink-0">
+                  <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                    {formatNumber(filteredBanks.length, lang)} {lang === 'bn' ? 'টি ব্যাংক' : (filteredBanks.length === 1 ? 'bank' : 'banks')}
                   </span>
                   <button
                     type="button"

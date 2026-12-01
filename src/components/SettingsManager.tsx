@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Customer, UserSettings, ImportProgress, Transaction, UserTagConfig } from '../types';
 import { 
-  Moon, Sun, Cloud, Download, Upload, LogOut, CheckCircle2, Languages, AlertTriangle, X, RotateCcw, Trash2, Contrast, Clock, RefreshCw, Palette, Check, Pipette, Fingerprint, Archive, Lock, FileSpreadsheet, Sliders, Minus, Plus, Keyboard, Vibrate, MoveHorizontal, Volume2, Search, SquarePen, Bell, GraphStar, ChartPie, Grid2X2, Gauge, ChevronRight, BadgeEuro
+  Moon, Sun, Cloud, Download, Upload, LogOut, CheckCircle2, Languages, AlertTriangle, X, RotateCcw, Trash2, Contrast, Clock, RefreshCw, Palette, Check, Pipette, Fingerprint, Archive, Lock, FileSpreadsheet, Sliders, Minus, Plus, Keyboard, Vibrate, MoveHorizontal, Volume2, Search, SquarePen, Bell, GraphStar, ChartPie, Grid2X2, Gauge, ChevronRight, BadgeEuro, QrCode
 } from 'lucide-react';
 import { CURRENCY_OPTIONS, setSavedCurrencyCode, useCurrency } from '../lib/currency';
 import { isPhoneticSearchEnabled, setPhoneticSearchEnabled } from '../lib/phonetics';
@@ -71,6 +71,7 @@ interface SettingsManagerProps {
   onToggleTagChart?: (val: boolean) => void;
   tagConfig?: UserTagConfig;
   saveTagConfig?: (nextConfig: UserTagConfig) => Promise<void>;
+  onOpenPaymentStash?: () => void;
 }
 
 const SettingsManager = React.memo(function SettingsManager({
@@ -107,7 +108,8 @@ const SettingsManager = React.memo(function SettingsManager({
   showTagChart = true,
   onToggleTagChart,
   tagConfig,
-  saveTagConfig
+  saveTagConfig,
+  onOpenPaymentStash
 }: SettingsManagerProps) {
   const resolvedUpdateAutoMerge = updateStatementAutoMerge || onUpdateStatementAutoMerge;
   const resolvedExportArchived = exportArchivedStatements || onExportArchivedStatements;
@@ -180,11 +182,6 @@ const SettingsManager = React.memo(function SettingsManager({
       await onUpdateDisplayName?.(trimmed);
       triggerHaptic('double');
       setShowEditNameModal(false);
-      toast.success(
-        lang === 'bn'
-          ? 'অ্যাকাউন্টের নাম আপডেট হয়েছে'
-          : 'Account name updated'
-      );
     } catch {
       toast.error(
         lang === 'bn'
@@ -430,11 +427,6 @@ const SettingsManager = React.memo(function SettingsManager({
     if (biometricOn) {
       setBiometricEnabledState(false, uid);
       setBiometricOn(false);
-      toast.success(
-        lang === 'bn'
-          ? 'বায়োমেট্রিক লগইন বন্ধ করা হয়েছে'
-          : 'Biometric authentication disabled'
-      );
       return;
     }
 
@@ -566,12 +558,6 @@ const SettingsManager = React.memo(function SettingsManager({
             lang === 'bn'
               ? 'অ্যাপ ইনস্টল শুরু হয়েছে! কিছুক্ষণের মধ্যে হোম স্ক্রিনে অ্যাপ তৈরি হবে।'
               : 'App installation started! Challan Track will appear on your home screen.'
-          );
-        } else {
-          toast.info(
-            lang === 'bn'
-              ? 'ইনস্টল বাতিল করা হয়েছে। আপনি চাইলে আবার চেষ্টা করতে পারেন।'
-              : 'Install cancelled. You can install anytime from Settings or browser menu.'
           );
         }
       } catch (err) {
@@ -719,6 +705,21 @@ const SettingsManager = React.memo(function SettingsManager({
                 </div>
               )}
             </div>
+
+            {onOpenPaymentStash && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('single');
+                  onOpenPaymentStash();
+                }}
+                aria-label={lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Payment Details'}
+                title={lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Payment Details'}
+                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-800 dark:text-slate-100 cursor-pointer touch-press transition-colors"
+              >
+                <QrCode className="w-5 h-5 stroke-[1.6]" />
+              </button>
+            )}
           </SpotlightCard>
 
           <button
@@ -1573,11 +1574,6 @@ const SettingsManager = React.memo(function SettingsManager({
                         setArchivingBusy(true);
                         await resolvedUpdateAutoMerge(false, snapToMultipleOfFive(keepCountInput, 15));
                         setArchivingBusy(false);
-                        toast.success(
-                          lang === 'bn'
-                            ? 'অটো-মার্জ স্টেটমেন্ট বন্ধ করা হয়েছে'
-                            : 'Auto-merge statements turned off'
-                        );
                       }
                     } else {
                       setShowAutoMergeWarning(true);
