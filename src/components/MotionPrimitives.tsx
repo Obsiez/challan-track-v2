@@ -683,7 +683,7 @@ export function SpotlightCard({
       onPointerLeave={handlePointerLeave}
       onMouseLeave={handleMouseLeave}
       className={`spotlight-surface relative overflow-hidden ${className}`}
-      style={{ contain: 'layout paint', ...rest.style }}
+      style={{ contain: 'layout style', ...rest.style }}
       {...(() => {
         const { style: _ignored, ...other } = rest;
         return other;

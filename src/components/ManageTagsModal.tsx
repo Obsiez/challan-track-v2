@@ -1553,7 +1553,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
               role="dialog"
               aria-modal="true"
               aria-label={isBn ? 'আইকন বাছাই করুন' : 'Choose Tag Icon'}
-              className="animate-slide-up relative z-10 glass-modal w-full sm:max-w-md rounded-t-[2rem] sm:rounded-3xl border shadow-2xl max-h-[80dvh] flex flex-col overflow-hidden"
+              className="animate-slide-up relative z-10 glass-modal w-full sm:max-w-md rounded-t-[2rem] sm:rounded-3xl border shadow-2xl h-[78dvh] sm:h-[540px] max-h-[85dvh] flex flex-col overflow-hidden"
             >
               <div className="flex justify-center pt-3 pb-1 sm:hidden shrink-0">
                 <div className="w-10 h-1 bg-slate-400/40 dark:bg-white/20 rounded-full" />
@@ -1612,7 +1612,7 @@ export const ManageTagsModal: React.FC<ManageTagsModalProps> = ({
                 className="flex-1 min-h-0 overflow-y-auto overscroll-contain hide-scrollbar p-4 sm:p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
               >
                 {filteredIconOptions.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <div className="h-full flex items-center justify-center text-center text-xs text-slate-500 dark:text-slate-400">
                     {isBn ? 'কোনো মিল পাওয়া যায়নি' : 'No matching icons found'}
                   </div>
                 ) : (

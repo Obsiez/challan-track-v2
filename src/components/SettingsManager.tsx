@@ -656,7 +656,7 @@ const SettingsManager = React.memo(function SettingsManager({
       {/* SECTION 0: ACCOUNT PROFILE & LOG OUT */}
       <div>
         <div className="space-y-2">
-          <SpotlightCard className="surface-glass border rounded-[26px] p-4 sm:p-5 flex items-center gap-4">
+          <SpotlightCard className="surface-owner-card border rounded-[26px] p-4 sm:p-5 flex items-center gap-4">
             {resolvedPhotoURL && !profileImgError ? (
               <img
                 src={resolvedPhotoURL}
@@ -664,15 +664,15 @@ const SettingsManager = React.memo(function SettingsManager({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setProfileImgError(true)}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border border-slate-900/10 dark:border-white/15 shrink-0 shadow-xs"
+                className="relative z-10 w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border border-slate-900/10 dark:border-white/15 shrink-0 shadow-xs"
               />
             ) : (
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-950 dark:bg-white text-white dark:text-slate-950 font-display font-bold text-lg sm:text-xl flex items-center justify-center shrink-0 shadow-xs">
+              <div className="relative z-10 w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-950 dark:bg-white text-white dark:text-slate-950 font-display font-bold text-lg sm:text-xl flex items-center justify-center shrink-0 shadow-xs">
                 {effectiveDisplayName.charAt(0).toUpperCase()}
               </div>
             )}
 
-            <div className="min-w-0 flex-1">
+            <div className="relative z-10 min-w-0 flex-1">
               <div
                 className={
                   lang === 'bn'
@@ -715,7 +715,7 @@ const SettingsManager = React.memo(function SettingsManager({
                 }}
                 aria-label={lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Payment Details'}
                 title={lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Payment Details'}
-                className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-800 dark:text-slate-100 cursor-pointer touch-press transition-colors"
+                className="relative z-10 w-10 h-10 rounded-full flex items-center justify-center shrink-0 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-800 dark:text-slate-100 cursor-pointer touch-press transition-colors"
               >
                 <QrCode className="w-5 h-5 stroke-[1.6]" />
               </button>

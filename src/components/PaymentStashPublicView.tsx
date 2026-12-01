@@ -116,7 +116,7 @@ export function PaymentStashReadOnlyContent({
   const qrId = profile.qrId || getOwnerQrId(profile.ownerUid);
 
   return (
-    <div className="space-y-5">
+    <div className="payment-details-surface space-y-5">
       {/* Owner Header Card */}
       <div className="surface-subcard border rounded-3xl p-4 sm:p-5 flex items-center gap-3.5">
         {profile.ownerPhotoUrl && !brokenAvatar ? (
@@ -134,7 +134,7 @@ export function PaymentStashReadOnlyContent({
         )}
         <div className="min-w-0 flex-1">
           <span className={lang === 'bn' ? 'text-[10.5px] font-bold text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold text-slate-500 dark:text-slate-400 block'}>
-            {lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Payment Details'}
+            {lang === 'bn' ? 'অ্যাকাউন্ট মালিক' : 'Owner Account'}
           </span>
           <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white truncate leading-snug">
             {profile.ownerName}
@@ -186,6 +186,8 @@ export function PaymentStashReadOnlyContent({
                         <img
                           src={logoUrl}
                           alt={displayProvider}
+                          loading="eager"
+                          decoding="sync"
                           className="max-w-full max-h-full w-auto h-auto object-contain block"
                           draggable={false}
                         />
@@ -249,6 +251,8 @@ export function PaymentStashReadOnlyContent({
                           <img
                             src={bankLogo}
                             alt={bank.bankName}
+                            loading="eager"
+                            decoding="sync"
                             className="max-w-full max-h-full w-auto h-auto object-contain block"
                             draggable={false}
                           />
@@ -547,7 +551,7 @@ export function PaymentStashViewerModal({
               exit={{ opacity: 0, y: 22, scale: 0.985 }}
               transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.9 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-modal w-full sm:max-w-lg rounded-t-[2rem] sm:rounded-[28px] border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[88dvh]"
+              className="payment-details-surface glass-modal w-full sm:max-w-lg rounded-t-[2rem] sm:rounded-[28px] border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[88dvh]"
             >
               <div className="flex items-center justify-center pt-3 pb-1 sm:hidden shrink-0">
                 <div className="w-10 h-1 bg-slate-400/40 dark:bg-white/20 rounded-full" />
@@ -555,11 +559,8 @@ export function PaymentStashViewerModal({
 
               <div className="px-5 pt-3 sm:pt-5 pb-3.5 border-b border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-3 shrink-0">
                 <div className="min-w-0">
-                  <span className={lang === 'bn' ? 'text-[11px] font-bold text-slate-500 dark:text-slate-400 block' : 'micro-mono-label font-semibold block'}>
-                    {lang === 'bn' ? 'পেমেন্ট প্রোফাইল' : 'Payment Details'}
-                  </span>
-                  <h3 className="font-display text-base font-bold text-slate-950 dark:text-white mt-0.5 truncate">
-                    {profile?.ownerName || (lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Account Details')}
+                  <h3 className="font-display text-base font-bold text-slate-950 dark:text-white truncate">
+                    {lang === 'bn' ? 'পেমেন্ট তথ্য' : 'Payment Details'}
                   </h3>
                 </div>
                 <button

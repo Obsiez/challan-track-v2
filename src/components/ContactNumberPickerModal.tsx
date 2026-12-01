@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Phone, Check, X, User, UserPlus, Smartphone } from 'lucide-react';
 import { triggerHaptic } from '../lib/haptics';
 import { Language, formatNumber } from '../lib/translations';
-import { cleanBangladeshiPhone, formatPhoneDisplay, getBdOperator } from '../lib/phoneUtils';
+import { cleanBangladeshiPhone, formatPhoneDisplay, getBdOperator, preloadOperatorLogos } from '../lib/phoneUtils';
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
 
 interface ContactNumberPickerModalProps {
@@ -45,6 +45,10 @@ export default function ContactNumberPickerModal({
   useModalScrollLock(isOpen);
 
   useEffect(() => {
+    preloadOperatorLogos();
+  }, []);
+
+  useEffect(() => {
     if (!isOpen) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -72,7 +76,7 @@ export default function ContactNumberPickerModal({
     <ModalPortal lockScroll={false}>
       <AnimatePresence>
         {isOpen && (
-          <div className="fixed inset-0 z-[140] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
+          <div className="fixed inset-0 z-[170] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
             <div className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 animate-backdrop-blur" onClick={onClose} />
 
             <motion.div
@@ -211,7 +215,8 @@ export default function ContactNumberPickerModal({
                           <img
                             src={operator.logoLight}
                             alt={operator.name}
-                            decoding="async"
+                            loading="eager"
+                            decoding="sync"
                             className={`h-6 max-w-[64px] w-auto object-contain block shrink-0 pointer-events-none select-none ${operator.logoLightClass || ''}`}
                           />
                         ) : (
@@ -219,13 +224,15 @@ export default function ContactNumberPickerModal({
                             <img
                               src={isSelected ? operator.logoDark : operator.logoLight}
                               alt={operator.name}
-                              decoding="async"
+                              loading="eager"
+                              decoding="sync"
                               className={`h-6 max-w-[64px] w-auto object-contain block dark:hidden shrink-0 pointer-events-none select-none ${isSelected ? (operator.logoDarkClass || '') : (operator.logoLightClass || '')}`}
                             />
                             <img
                               src={isSelected ? operator.logoLight : operator.logoDark}
                               alt={operator.name}
-                              decoding="async"
+                              loading="eager"
+                              decoding="sync"
                               className={`h-6 max-w-[64px] w-auto object-contain hidden dark:block shrink-0 pointer-events-none select-none ${isSelected ? (operator.logoLightClass || '') : (operator.logoDarkClass || '')}`}
                             />
                           </>

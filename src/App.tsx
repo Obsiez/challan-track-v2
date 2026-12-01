@@ -25,7 +25,8 @@ import ManageTagsModal from './components/ManageTagsModal';
 import PaymentStashModal from './components/PaymentStashModal';
 import QrScannerModal from './components/QrScannerModal';
 import { PaymentStashViewerModal, StandalonePaymentStashPage } from './components/PaymentStashPublicView';
-import { ParsedQrRouteTarget, parsePaymentStashFromUrl } from './lib/paymentStash';
+import { ParsedQrRouteTarget, parsePaymentStashFromUrl, preloadPaymentLogos } from './lib/paymentStash';
+import { preloadOperatorLogos } from './lib/phoneUtils';
 import ModalPortal from './components/ModalPortal';
 import LoadingSpinner from './components/LoadingSpinner';
 import { NativeDatePicker } from './components/NativePickers';
@@ -916,6 +917,8 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
 
   const openPaymentDetails = useCallback(() => {
     triggerHaptic('single');
+    preloadPaymentLogos();
+    preloadOperatorLogos();
     window.history.pushState({ ...window.history.state, modal: 'paymentDetails' }, '', window.location.href);
     setIsPaymentStashOpen(true);
   }, []);
@@ -971,6 +974,14 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
       window.history.back();
     }
   }, [pendingStashTarget, currentTab, selectedCustomerIdForDetail]);
+
+  useEffect(() => {
+    const idleTimer = window.setTimeout(() => {
+      preloadPaymentLogos();
+      preloadOperatorLogos();
+    }, 350);
+    return () => window.clearTimeout(idleTimer);
+  }, []);
 
   useEffect(() => {
     const initialStash = parsePaymentStashFromUrl(window.location.search);

@@ -1935,8 +1935,8 @@ export function NativeBankPicker({
                                 <img
                                   src={bankLogo}
                                   alt={bank.name}
-                                  loading="lazy"
-                                  decoding="async"
+                                  loading="eager"
+                                  decoding="sync"
                                   className="max-w-full max-h-full w-auto h-auto object-contain block"
                                   draggable={false}
                                 />

@@ -285,6 +285,31 @@ export function getBankLogoUrl(bankId?: string, bankName?: string): string | nul
   return null;
 }
 
+const preloadedPaymentLogoImages = new Map<string, HTMLImageElement>();
+
+export function preloadPaymentLogos(): void {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  const urls: string[] = [];
+  for (const preset of MFS_PRESETS) {
+    const url = getMfsLogoUrl(preset.id);
+    if (url) urls.push(url);
+  }
+  for (const bank of BANGLADESH_BANKS) {
+    const url = getBankLogoUrl(bank.id);
+    if (url) urls.push(url);
+  }
+  for (const url of urls) {
+    if (preloadedPaymentLogoImages.has(url)) continue;
+    const img = new Image();
+    img.decoding = 'sync';
+    img.src = url;
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+    preloadedPaymentLogoImages.set(url, img);
+  }
+}
+
 function normalizeBankTokenString(str: string): string {
   return str
     .toLowerCase()
@@ -663,28 +688,37 @@ export async function savePaymentStash(profile: PaymentStashProfile): Promise<Sa
 
   const isGuest = !payload.ownerUid || payload.ownerUid === 'local-guest-session';
   if (!isGuest && auth.currentUser?.uid === payload.ownerUid) {
-    try {
-      await setDoc(doc(db, 'users', payload.ownerUid, 'payment_stash', 'profile'), payload);
-      cloudPrivateSynced = true;
-    } catch (err) {
-      console.warn('Private payment details cloud sync failed:', err);
-    }
+    const privateWrite = setDoc(
+      doc(db, 'users', payload.ownerUid, 'payment_stash', 'profile'),
+      payload
+    )
+      .then(() => {
+        cloudPrivateSynced = true;
+      })
+      .catch((err) => {
+        console.warn('Private payment details cloud sync failed:', err);
+      });
 
-    try {
-      await setDoc(doc(db, 'payment_stashes', payload.ownerUid), payload);
-      await setDoc(doc(db, 'payment_qr_ids', normalizeQrIdKey(qrId)), {
+    const publicWrite = Promise.all([
+      setDoc(doc(db, 'payment_stashes', payload.ownerUid), payload),
+      setDoc(doc(db, 'payment_qr_ids', normalizeQrIdKey(qrId)), {
         ownerUid: payload.ownerUid,
         qrId: normalizeQrIdKey(qrId),
         updatedAt: payload.updatedAt,
+      }),
+    ])
+      .then(() => {
+        cloudPublicSynced = true;
+      })
+      .catch((err: any) => {
+        const msg = String(err?.code || err?.message || '');
+        if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
+          publicPermissionDenied = true;
+        }
+        console.warn('Public payment details sync unavailable:', err);
       });
-      cloudPublicSynced = true;
-    } catch (err: any) {
-      const msg = String(err?.code || err?.message || '');
-      if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
-        publicPermissionDenied = true;
-      }
-      console.warn('Public payment details sync unavailable:', err);
-    }
+
+    await Promise.all([privateWrite, publicWrite]);
   }
 
   return { cloudPublicSynced, cloudPrivateSynced, publicPermissionDenied };

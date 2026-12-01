@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   QrCode,
+  RefreshCw,
   ScanLine,
   SmartphoneNfc,
   Trash2,
@@ -96,6 +97,7 @@ export default function PaymentStashModal({
 
   // MFS Form State
   const [showMfsForm, setShowMfsForm] = useState(false);
+  const [isSavingMfs, setIsSavingMfs] = useState(false);
   const [editingMfsId, setEditingMfsId] = useState<string | null>(null);
   const [mfsProvider, setMfsProvider] = useState<MfsPresetProviderId>('bkash');
   const [mfsCustomName, setMfsCustomName] = useState('');
@@ -111,6 +113,7 @@ export default function PaymentStashModal({
 
   // Bank Form State
   const [showBankForm, setShowBankForm] = useState(false);
+  const [isSavingBank, setIsSavingBank] = useState(false);
   const [editingBankId, setEditingBankId] = useState<string | null>(null);
   const [bankId, setBankId] = useState('');
   const [bankName, setBankName] = useState('');
@@ -263,6 +266,7 @@ export default function PaymentStashModal({
 
   const handleSaveMfs = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingMfs) return;
     const cleanedNum = cleanMfsNumberInput(mfsNumber, mfsProvider);
     const validation = isValidMfsEntry({
       provider: mfsProvider,
@@ -287,8 +291,16 @@ export default function PaymentStashModal({
       : [...profile.mfsAccounts, nextEntry];
 
     triggerHaptic('single');
-    resetMfsForm();
-    await persistProfile({ ...profile, mfsAccounts: nextList });
+    setIsSavingMfs(true);
+    try {
+      await Promise.all([
+        persistProfile({ ...profile, mfsAccounts: nextList }),
+        new Promise((resolve) => window.setTimeout(resolve, 220)),
+      ]);
+      resetMfsForm();
+    } finally {
+      setIsSavingMfs(false);
+    }
   };
 
   const handlePickMfsContact = async () => {
@@ -421,6 +433,7 @@ export default function PaymentStashModal({
 
   const handleSaveBank = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingBank) return;
     if (!bankName.trim() || !accountName.trim() || !accountNumber.trim()) {
       toast.error(
         lang === 'bn'
@@ -447,8 +460,16 @@ export default function PaymentStashModal({
       : [...profile.bankAccounts, nextEntry];
 
     triggerHaptic('single');
-    resetBankForm();
-    await persistProfile({ ...profile, bankAccounts: nextList });
+    setIsSavingBank(true);
+    try {
+      await Promise.all([
+        persistProfile({ ...profile, bankAccounts: nextList }),
+        new Promise((resolve) => window.setTimeout(resolve, 220)),
+      ]);
+      resetBankForm();
+    } finally {
+      setIsSavingBank(false);
+    }
   };
 
   /* -------------------- Confirmed Delete -------------------- */
@@ -561,7 +582,7 @@ export default function PaymentStashModal({
         ctx.drawImage(qrImg, 152, 220, 416, 416);
 
         ctx.fillStyle = '#090D14';
-        ctx.font = '700 22px "IBM Plex Mono", monospace';
+        ctx.font = '700 22px "Geist Mono", "IBM Plex Mono", monospace';
         ctx.fillText(qrId, cardW / 2, 728);
 
         ctx.fillStyle = '#94A3B8';
@@ -585,25 +606,16 @@ export default function PaymentStashModal({
   return (
     <>
       <ModalPortal lockScroll={false}>
-        <AnimatePresence>
-          {isOpen && (
-            <div className="fixed inset-0 z-[142] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 [backdrop-filter:blur(16px)] [-webkit-backdrop-filter:blur(16px)]"
-                onClick={onClose}
-              />
-              <motion.div
-                initial={{ opacity: 0, y: 26, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 20, scale: 0.985 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 32, mass: 0.9 }}
-                onClick={(e) => e.stopPropagation()}
-                className="glass-modal w-full sm:max-w-xl rounded-t-[2rem] sm:rounded-[30px] border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[92dvh]"
-              >
+        {isOpen && (
+          <div className="payment-details-surface fixed inset-0 z-[142] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
+            <div
+              className="absolute inset-0 bg-slate-950/60 dark:bg-black/75 animate-backdrop-blur"
+              onClick={onClose}
+            />
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="animate-slide-up glass-modal w-full sm:max-w-xl rounded-t-[2rem] sm:rounded-[30px] border shadow-2xl overflow-hidden flex flex-col relative z-10 max-h-[92dvh]"
+            >
                 <div className="flex items-center justify-center pt-3 pb-1 sm:hidden shrink-0">
                   <div className="w-10 h-1 bg-slate-400/40 dark:bg-white/20 rounded-full" />
                 </div>
@@ -636,16 +648,23 @@ export default function PaymentStashModal({
 
                 {/* Top Segmented Tabs */}
                 <div className="px-4 sm:px-5 pt-3 shrink-0">
-                  <div className="grid grid-cols-2 p-1 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] border border-slate-900/[0.06] dark:border-white/[0.07]">
+                  <div className="relative grid grid-cols-2 p-1 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] border border-slate-900/[0.06] dark:border-white/[0.07]">
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-white dark:bg-slate-800 shadow-xs transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{
+                        transform: `translate3d(${activeTab === 'manage' ? '100%' : '0%'}, 0, 0)`,
+                      }}
+                    />
                     <button
                       type="button"
                       onClick={() => {
                         triggerHaptic('tick');
                         setActiveTab('qr');
                       }}
-                      className={`py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      className={`relative z-10 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                         activeTab === 'qr'
-                          ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
+                          ? 'text-slate-950 dark:text-white'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
@@ -657,13 +676,13 @@ export default function PaymentStashModal({
                         triggerHaptic('tick');
                         setActiveTab('manage');
                       }}
-                      className={`py-2 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      className={`relative z-10 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer ${
                         activeTab === 'manage'
-                          ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-xs'
+                          ? 'text-slate-950 dark:text-white'
                           : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      {lang === 'bn' ? 'অ্যাকাউন্ট পরিচালনা' : 'Manage Accounts'}
+                      {lang === 'bn' ? 'সংরক্ষিত অ্যাকাউন্ট' : 'Saved Accounts'}
                     </button>
                   </div>
                 </div>
@@ -808,6 +827,8 @@ export default function PaymentStashModal({
                                         <img
                                           src={logoUrl}
                                           alt={label}
+                                          loading="eager"
+                                          decoding="sync"
                                           className="max-w-full max-h-full w-auto h-auto object-contain block"
                                           draggable={false}
                                         />
@@ -895,6 +916,8 @@ export default function PaymentStashModal({
                                         <img
                                           src={logoUrl}
                                           alt={preset.name}
+                                          loading="eager"
+                                          decoding="sync"
                                           className="max-w-full max-h-full w-auto h-auto object-contain block"
                                           draggable={false}
                                         />
@@ -1052,15 +1075,19 @@ export default function PaymentStashModal({
 
                             <button
                               type="submit"
-                              className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press"
+                              disabled={isSavingMfs}
+                              className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press disabled:opacity-65 flex items-center justify-center gap-1.5"
                             >
-                              {editingMfsId
-                                ? lang === 'bn'
-                                  ? 'পরিবর্তন সংরক্ষণ করুন'
-                                  : 'Save Changes'
-                                : lang === 'bn'
-                                ? 'অ্যাকাউন্ট যোগ করুন'
-                                : 'Save Account'}
+                              {isSavingMfs ? (
+                                <>
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[1.75]" />
+                                  <span>{lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}</span>
+                                </>
+                              ) : editingMfsId ? (
+                                lang === 'bn' ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes'
+                              ) : (
+                                lang === 'bn' ? 'অ্যাকাউন্ট যোগ করুন' : 'Save Account'
+                              )}
                             </button>
                           </form>
                         )}
@@ -1106,6 +1133,8 @@ export default function PaymentStashModal({
                                         <img
                                           src={bankLogo}
                                           alt={bank.bankName}
+                                          loading="eager"
+                                          decoding="sync"
                                           className="max-w-full max-h-full w-auto h-auto object-contain block"
                                           draggable={false}
                                         />
@@ -1372,15 +1401,19 @@ export default function PaymentStashModal({
 
                             <button
                               type="submit"
-                              className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press"
+                              disabled={isSavingBank}
+                              className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press disabled:opacity-65 flex items-center justify-center gap-1.5"
                             >
-                              {editingBankId
-                                ? lang === 'bn'
-                                  ? 'পরিবর্তন সংরক্ষণ করুন'
-                                  : 'Save Changes'
-                                : lang === 'bn'
-                                ? 'ব্যাংক অ্যাকাউন্ট যোগ করুন'
-                                : 'Save Bank Account'}
+                              {isSavingBank ? (
+                                <>
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[1.75]" />
+                                  <span>{lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}</span>
+                                </>
+                              ) : editingBankId ? (
+                                lang === 'bn' ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes'
+                              ) : (
+                                lang === 'bn' ? 'ব্যাংক অ্যাকাউন্ট যোগ করুন' : 'Save Bank Account'
+                              )}
                             </button>
                           </form>
                         )}
@@ -1418,17 +1451,16 @@ export default function PaymentStashModal({
                     </button>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             </div>
           )}
-        </AnimatePresence>
       </ModalPortal>
 
       {/* Enter QR ID Popup Modal */}
       <ModalPortal lockScroll={false}>
         <AnimatePresence>
           {showEnterQrIdModal && (
-            <div className="fixed inset-0 z-[162] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
+            <div className="payment-details-surface fixed inset-0 z-[162] flex items-end sm:items-center justify-center p-0 sm:p-4 no-select overflow-hidden">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}

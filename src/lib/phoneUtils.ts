@@ -54,6 +54,32 @@ export interface OperatorInfo {
 
 const operatorPath = (file: string) => `${import.meta.env.BASE_URL}operators/${file}`;
 
+export const OPERATOR_LOGO_URLS: string[] = [
+  operatorPath('grameenphone.svg'),
+  operatorPath('ryze-dark.svg'),
+  operatorPath('ryze-light.svg'),
+  operatorPath('teletalk.svg'),
+  operatorPath('cirkle.svg'),
+  operatorPath('robi.svg'),
+  operatorPath('Banglalink.svg'),
+];
+
+const preloadedOperatorImages = new Map<string, HTMLImageElement>();
+
+export function preloadOperatorLogos(): void {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  for (const url of OPERATOR_LOGO_URLS) {
+    if (preloadedOperatorImages.has(url)) continue;
+    const img = new Image();
+    img.decoding = 'sync';
+    img.src = url;
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+    preloadedOperatorImages.set(url, img);
+  }
+}
+
 export function getBdOperator(phone: string): OperatorInfo {
   const cleaned = cleanBangladeshiPhone(phone);
   if (!cleaned || cleaned.length < 3) {
