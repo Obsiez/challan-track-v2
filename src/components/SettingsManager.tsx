@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Customer, UserSettings, ImportProgress, Transaction, UserTagConfig } from '../types';
 import { 
-  Moon, Sun, Cloud, Download, Upload, LogOut, CheckCircle2, Languages, AlertTriangle, X, RotateCcw, Trash2, Contrast, Clock, RefreshCw, Palette, Check, Pipette, Fingerprint, Archive, Lock, FileSpreadsheet, Sliders, Minus, Plus, Keyboard, Vibrate, MoveHorizontal, Volume2, Search, SquarePen, Bell, GraphStar, ChartPie, Grid2X2, Gauge, ChevronRight, BadgeEuro, QrCode
+  Moon, Sun, Cloud, Download, Upload, LogOut, CheckCircle2, Languages, AlertTriangle, X, RotateCcw, Trash2, Contrast, Clock, RefreshCw, Palette, Check, Pipette, Fingerprint, Archive, Lock, FileSpreadsheet, Sliders, Minus, Plus, Keyboard, Vibrate, MoveHorizontal, Volume2, Search, SquarePen, Bell, GraphStar, ChartPie, Grid2X2, Gauge, ChevronRight, CircleDollarSign, QrCode
 } from 'lucide-react';
 import { CURRENCY_OPTIONS, setSavedCurrencyCode, useCurrency } from '../lib/currency';
 import { isPhoneticSearchEnabled, setPhoneticSearchEnabled } from '../lib/phonetics';
@@ -796,7 +796,7 @@ const SettingsManager = React.memo(function SettingsManager({
             {/* Currency Symbol Switcher */}
             <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
               <h2 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2 shrink-0">
-                <BadgeEuro className="w-4 h-4 stroke-[1.25]" />
+                <CircleDollarSign className="w-[17px] h-[17px] stroke-[1.25] shrink-0" />
                 <span>{lang === 'bn' ? 'মুদ্রা' : 'Currency'}</span>
               </h2>
 

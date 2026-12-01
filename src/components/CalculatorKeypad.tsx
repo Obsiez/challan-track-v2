@@ -49,6 +49,27 @@ export function dismissCustomKeypad(): void {
   }
 }
 
+export function useNumpadInputMode(nativeMode: 'decimal' | 'numeric' = 'decimal'): 'none' | 'decimal' | 'numeric' {
+  const [suppressNative, setSuppressNative] = useState<boolean>(() => {
+    return isCustomKeypadEnabled() && isTouchMobileOrTablet();
+  });
+
+  useEffect(() => {
+    const sync = () => {
+      setSuppressNative(isCustomKeypadEnabled() && isTouchMobileOrTablet());
+    };
+    sync();
+    window.addEventListener('custom-keypad-changed', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('custom-keypad-changed', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
+
+  return suppressNative ? 'none' : nativeMode;
+}
+
 interface CalculatorKeypadProps {
   lang: Language;
 }
@@ -904,6 +925,39 @@ export default function CalculatorKeypad({ lang }: CalculatorKeypadProps) {
       });
     };
 
+    const lockNumericInputsToCustomKeypad = () => {
+      if (!keypadEnabledRef.current || !isTouchMobileOrTablet()) return;
+      const candidates = document.querySelectorAll('input');
+      candidates.forEach((node) => {
+        if (isTargetNumericInput(node)) {
+          if (!node.dataset.origInputmode) {
+            node.dataset.origInputmode = node.getAttribute('inputmode') || (node.type === 'number' ? 'decimal' : 'decimal');
+          }
+          if (node.getAttribute('inputmode') !== 'none') {
+            node.setAttribute('inputmode', 'none');
+          }
+        }
+      });
+    };
+
+    lockNumericInputsToCustomKeypad();
+
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => {
+            lockNumericInputsToCustomKeypad();
+          })
+        : null;
+
+    if (mutationObserver && document.body) {
+      mutationObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['inputmode', 'type', 'data-numpad', 'disabled', 'readonly'],
+      });
+    }
+
     document.addEventListener('pointerdown', suppressNativeKeyboardBeforeFocus, { capture: true, passive: true });
     document.addEventListener('touchstart', suppressNativeKeyboardBeforeFocus, { capture: true, passive: true });
     document.addEventListener('focusin', handleFocusIn, true);
@@ -912,6 +966,7 @@ export default function CalculatorKeypad({ lang }: CalculatorKeypadProps) {
     document.addEventListener('click', handleClickCheckUnmounted, true);
 
     return () => {
+      mutationObserver?.disconnect();
       document.removeEventListener('pointerdown', suppressNativeKeyboardBeforeFocus, true);
       document.removeEventListener('touchstart', suppressNativeKeyboardBeforeFocus, true);
       document.removeEventListener('focusin', handleFocusIn, true);

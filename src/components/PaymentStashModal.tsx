@@ -83,6 +83,38 @@ export default function PaymentStashModal({
   const [cloudRuleNotice, setCloudRuleNotice] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
 
+  // Press-and-hold drag reorder state for saved MFS / Bank cards
+  const [dragReorder, setDragReorder] = useState<{
+    kind: 'mfs' | 'bank';
+    id: string;
+    sourceIndex: number;
+    targetIndex: number;
+    deltaY: number;
+    stepHeight: number;
+    slotOffsetTop: number;
+    cardHeight: number;
+  } | null>(null);
+  const mfsListRef = useRef<HTMLDivElement>(null);
+  const bankListRef = useRef<HTMLDivElement>(null);
+  const mfsCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const bankCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const holdTimerRef = useRef<number | null>(null);
+  const dragSessionRef = useRef<{
+    kind: 'mfs' | 'bank';
+    id: string;
+    sourceIndex: number;
+    targetIndex: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    stepHeight: number;
+    cardHeight: number;
+    listTop: number;
+    slots: Array<{ top: number; midY: number }>;
+  } | null>(null);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+
   // Enter QR ID dedicated popup modal
   const [showEnterQrIdModal, setShowEnterQrIdModal] = useState(false);
   const [enteredQrId, setEnteredQrId] = useState('');
@@ -126,14 +158,198 @@ export default function PaymentStashModal({
   const autoFillTimerRef = useRef<number | null>(null);
   const bankLogoInputRef = useRef<HTMLInputElement>(null);
 
-  // Clean up any pending auto-fill cue timer on unmount
+  // Clean up any pending auto-fill / drag timers on unmount
   useEffect(() => {
     return () => {
       if (autoFillTimerRef.current !== null) {
         window.clearTimeout(autoFillTimerRef.current);
       }
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+      }
     };
   }, []);
+
+  // Global press-and-hold drag listeners for MFS & Bank reordering
+  useEffect(() => {
+    const cancelPendingOrEndDrag = (commit: boolean) => {
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      const session = dragSessionRef.current;
+      dragSessionRef.current = null;
+      setDragReorder(null);
+
+      if (!commit || !session || !session.active) return;
+      if (session.targetIndex === session.sourceIndex) return;
+
+      const cur = profileRef.current;
+      if (session.kind === 'mfs') {
+        const nextList = [...cur.mfsAccounts];
+        const [moved] = nextList.splice(session.sourceIndex, 1);
+        if (moved) {
+          nextList.splice(session.targetIndex, 0, moved);
+          triggerHaptic('single');
+          persistProfile({ ...cur, mfsAccounts: nextList });
+        }
+      } else {
+        const nextList = [...cur.bankAccounts];
+        const [moved] = nextList.splice(session.sourceIndex, 1);
+        if (moved) {
+          nextList.splice(session.targetIndex, 0, moved);
+          triggerHaptic('single');
+          persistProfile({ ...cur, bankAccounts: nextList });
+        }
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const session = dragSessionRef.current;
+      if (!session) return;
+
+      if (!session.active) {
+        const dist = Math.hypot(e.clientX - session.startX, e.clientY - session.startY);
+        if (dist > 8) {
+          cancelPendingOrEndDrag(false);
+        }
+        return;
+      }
+
+      const deltaY = e.clientY - session.startY;
+      const draggedCenterY =
+        session.slots[session.sourceIndex].midY + deltaY;
+
+      let nextTarget = session.sourceIndex;
+      for (let i = 0; i < session.slots.length; i++) {
+        if (draggedCenterY > session.slots[i].midY) {
+          nextTarget = i;
+        }
+      }
+      // Adjust for upward drag past earlier midpoints
+      if (draggedCenterY < session.slots[session.sourceIndex].midY) {
+        nextTarget = session.sourceIndex;
+        for (let i = session.sourceIndex - 1; i >= 0; i--) {
+          if (draggedCenterY < session.slots[i].midY) {
+            nextTarget = i;
+          }
+        }
+      }
+
+      if (nextTarget !== session.targetIndex) {
+        session.targetIndex = nextTarget;
+        triggerHaptic('tick');
+      }
+
+      const targetSlot = session.slots[nextTarget];
+      const slotOffsetTop = targetSlot
+        ? Math.max(0, targetSlot.top - session.listTop)
+        : 0;
+
+      setDragReorder({
+        kind: session.kind,
+        id: session.id,
+        sourceIndex: session.sourceIndex,
+        targetIndex: nextTarget,
+        deltaY,
+        stepHeight: session.stepHeight,
+        slotOffsetTop,
+        cardHeight: session.cardHeight,
+      });
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (dragSessionRef.current?.active) {
+        e.preventDefault();
+      }
+    };
+
+    const onPointerUp = () => cancelPendingOrEndDrag(true);
+    const onPointerCancel = () => cancelPendingOrEndDrag(false);
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+    };
+  }, []);
+
+  const startCardHoldDrag = (
+    e: React.PointerEvent<HTMLDivElement>,
+    kind: 'mfs' | 'bank',
+    id: string,
+    index: number
+  ) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement | null)?.closest('button')) return;
+
+    const list = kind === 'mfs' ? profile.mfsAccounts : profile.bankAccounts;
+    if (list.length <= 1) return;
+
+    const listEl = kind === 'mfs' ? mfsListRef.current : bankListRef.current;
+    const refsMap = kind === 'mfs' ? mfsCardRefs.current : bankCardRefs.current;
+    if (!listEl) return;
+
+    const listRect = listEl.getBoundingClientRect();
+    const slots = list.map((item) => {
+      const el = refsMap.get(item.id);
+      const rect = el ? el.getBoundingClientRect() : listRect;
+      return {
+        top: rect.top,
+        midY: rect.top + rect.height / 2,
+        height: rect.height,
+      };
+    });
+
+    const sourceSlot = slots[index];
+    if (!sourceSlot) return;
+
+    const gap = slots.length > 1 ? Math.max(0, slots[1].top - (slots[0].top + slots[0].height)) : 8;
+    const stepHeight = sourceSlot.height + (gap || 8);
+
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+    }
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    dragSessionRef.current = {
+      kind,
+      id,
+      sourceIndex: index,
+      targetIndex: index,
+      startX,
+      startY,
+      active: false,
+      stepHeight,
+      cardHeight: sourceSlot.height,
+      listTop: listRect.top,
+      slots: slots.map((s) => ({ top: s.top, midY: s.midY })),
+    };
+
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      const session = dragSessionRef.current;
+      if (!session || session.id !== id || session.kind !== kind) return;
+      session.active = true;
+      triggerHaptic('medium');
+      setDragReorder({
+        kind,
+        id,
+        sourceIndex: index,
+        targetIndex: index,
+        deltaY: 0,
+        stepHeight,
+        slotOffsetTop: Math.max(0, sourceSlot.top - listRect.top),
+        cardHeight: sourceSlot.height,
+      });
+    }, 240);
+  };
 
   // Always open on "My QR & Panel" whenever modal opens
   useEffect(() => {
@@ -164,13 +380,20 @@ export default function PaymentStashModal({
 
     fetchPaymentStashForViewer(ownerUid, syncedOwner).then((fetched) => {
       if (!active || !fetched) return;
-      setProfile({
+      const merged: PaymentStashProfile = {
         ...fetched,
         ownerUid,
         qrId: fetched.qrId || getOwnerQrId(ownerUid),
         ownerName: ownerName || fetched.ownerName,
         ownerPhotoUrl: ownerPhotoUrl ?? fetched.ownerPhotoUrl ?? null,
-      });
+      };
+      setProfile(merged);
+
+      const photoUpdated = Boolean(ownerPhotoUrl && fetched.ownerPhotoUrl !== ownerPhotoUrl);
+      const nameUpdated = Boolean(ownerName && fetched.ownerName !== ownerName);
+      if (photoUpdated || nameUpdated) {
+        savePaymentStash(merged).catch(() => {});
+      }
     });
 
     return () => {
@@ -256,6 +479,7 @@ export default function PaymentStashModal({
 
   const openEditMfs = (entry: MfsAccountEntry) => {
     triggerHaptic('tick');
+    resetBankForm();
     setEditingMfsId(entry.id);
     setMfsProvider(entry.provider);
     setMfsCustomName(entry.customName || '');
@@ -374,6 +598,7 @@ export default function PaymentStashModal({
 
   const openEditBank = (entry: BankAccountEntry) => {
     triggerHaptic('tick');
+    resetMfsForm();
     setEditingBankId(entry.id);
     setBankId(entry.bankId);
     setBankName(entry.bankName);
@@ -582,7 +807,7 @@ export default function PaymentStashModal({
         ctx.drawImage(qrImg, 152, 220, 416, 416);
 
         ctx.fillStyle = '#090D14';
-        ctx.font = '700 22px "Geist Mono", "IBM Plex Mono", monospace';
+        ctx.font = '500 22px "JetBrains Mono", "IBM Plex Mono", monospace';
         ctx.fillText(qrId, cardW / 2, 728);
 
         ctx.fillStyle = '#94A3B8';
@@ -706,27 +931,33 @@ export default function PaymentStashModal({
                         )}
                       </div>
 
-                      {/* Tap Anywhere on QR ID Pill to Copy */}
+                      {/* Tap Anywhere on QR ID to Copy (No button background) */}
                       <button
                         type="button"
                         onClick={handleCopyQrId}
                         title={lang === 'bn' ? 'QR আইডি কপি করতে ট্যাপ করুন' : 'Tap to copy QR ID'}
-                        className={`inline-flex items-center gap-2.5 px-4 py-2 rounded-full border cursor-pointer touch-press transition-colors ${
+                        className={`inline-flex items-center gap-2 py-1 px-1.5 cursor-pointer touch-press transition-colors ${
                           copiedId
-                            ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-slate-900/[0.05] hover:bg-slate-900/[0.09] dark:bg-white/[0.06] dark:hover:bg-white/[0.11] border-slate-900/[0.08] dark:border-white/[0.09]'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white'
                         }`}
                       >
-                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                           QR ID
                         </span>
-                        <span className="font-mono text-xs font-bold text-slate-950 dark:text-white tracking-wider">
+                        <span
+                          className={`font-mono text-xs font-medium tracking-wider ${
+                            copiedId
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-950 dark:text-white'
+                          }`}
+                        >
                           {qrId}
                         </span>
                         {copiedId ? (
                           <Check className="w-3.5 h-3.5 text-emerald-500 stroke-[1.75] shrink-0" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300 stroke-[1.5] shrink-0" />
+                          <Copy className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 stroke-[1.5] shrink-0" />
                         )}
                       </button>
 
@@ -800,6 +1031,7 @@ export default function PaymentStashModal({
                               type="button"
                               onClick={() => {
                                 triggerHaptic('single');
+                                resetBankForm();
                                 resetMfsForm();
                                 setShowMfsForm(true);
                               }}
@@ -811,16 +1043,71 @@ export default function PaymentStashModal({
                           )}
                         </div>
 
-                        {/* Saved MFS List */}
+                        {/* Saved MFS List (Press & Hold to Reorder) */}
                         {profile.mfsAccounts.length > 0 && (
-                          <div className="space-y-2">
-                            {profile.mfsAccounts.map((mfs) => {
+                          <div ref={mfsListRef} className="relative space-y-2">
+                            {dragReorder?.kind === 'mfs' && (
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-0 right-0 top-0 rounded-2xl border-2 border-dashed border-emerald-500/60 dark:border-emerald-400/60 bg-emerald-500/[0.06] dark:bg-emerald-400/[0.08] flex items-center justify-center transition-transform duration-150 ease-out"
+                                style={{
+                                  height: `${dragReorder.cardHeight}px`,
+                                  transform: `translate3d(0, ${dragReorder.slotOffsetTop}px, 0)`,
+                                }}
+                              >
+                                <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-300/85">
+                                  {lang === 'bn' ? 'এখানে বসবে' : 'Drop here'}
+                                </span>
+                              </div>
+                            )}
+
+                            {profile.mfsAccounts.map((mfs, idx) => {
                               const preset = getMfsPresetMeta(mfs.provider);
                               const presetLogo = getMfsLogoUrl(mfs.provider);
                               const logoUrl = mfs.provider === 'other' ? (mfs.customLogoUrl || null) : presetLogo;
                               const label = preset ? preset.name : (mfs.customName || 'Mobile Banking');
+                              const isDraggingList = dragReorder?.kind === 'mfs';
+                              const isDragged = isDraggingList && dragReorder.id === mfs.id;
+                              let shiftY = 0;
+                              if (isDraggingList && !isDragged) {
+                                if (dragReorder.sourceIndex < idx && idx <= dragReorder.targetIndex) {
+                                  shiftY = -dragReorder.stepHeight;
+                                } else if (dragReorder.targetIndex <= idx && idx < dragReorder.sourceIndex) {
+                                  shiftY = dragReorder.stepHeight;
+                                }
+                              }
+
                               return (
-                                <div key={mfs.id} className="surface-subcard border rounded-2xl p-3 flex items-center justify-between gap-2.5">
+                                <div
+                                  key={mfs.id}
+                                  ref={(el) => {
+                                    if (el) mfsCardRefs.current.set(mfs.id, el);
+                                    else mfsCardRefs.current.delete(mfs.id);
+                                  }}
+                                  onPointerDown={(e) => startCardHoldDrag(e, 'mfs', mfs.id, idx)}
+                                  style={
+                                    isDragged
+                                      ? {
+                                          transform: `translate3d(0, ${dragReorder.deltaY}px, 0) scale(1.02)`,
+                                          touchAction: 'none',
+                                        }
+                                      : isDraggingList
+                                      ? {
+                                          transform: `translate3d(0, ${shiftY}px, 0)`,
+                                          transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+                                        }
+                                      : profile.mfsAccounts.length > 1
+                                      ? { touchAction: 'pan-y' }
+                                      : undefined
+                                  }
+                                  className={`surface-subcard border rounded-2xl p-3 flex items-center justify-between gap-2.5 select-none ${
+                                    isDragged
+                                      ? 'relative z-30 shadow-xl ring-2 ring-emerald-500/45 border-emerald-500/50 cursor-grabbing pointer-events-none'
+                                      : profile.mfsAccounts.length > 1
+                                      ? 'relative z-10 cursor-grab'
+                                      : 'relative z-10'
+                                  }`}
+                                >
                                   <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <div className="w-10 h-10 aspect-square flex items-center justify-center shrink-0">
                                       {logoUrl ? (
@@ -838,7 +1125,7 @@ export default function PaymentStashModal({
                                     </div>
                                     <div className="min-w-0">
                                       <div className="text-xs font-bold text-slate-950 dark:text-white truncate">{label}</div>
-                                      <div className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300 truncate">{mfs.number}</div>
+                                      <div className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300 truncate">{mfs.number}</div>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-1 shrink-0">
@@ -890,7 +1177,7 @@ export default function PaymentStashModal({
                               </button>
                             </div>
 
-                            {/* Preset MFS Selector (bKash, Nagad, Rocket, Upay, mCash, GPay) + Other */}
+                            {/* Preset MFS Selector (bKash, Nagad, Rocket, Upay, mCash, gpay) + Other */}
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                               {MFS_PRESETS.map((preset) => {
                                 const isSel = mfsProvider === preset.id;
@@ -905,25 +1192,28 @@ export default function PaymentStashModal({
                                       setMfsCustomLogoUrl(null);
                                       setMfsNumber((prev) => cleanMfsNumberInput(prev, preset.id));
                                     }}
-                                    className={`p-2.5 rounded-2xl flex items-center gap-2 text-left transition-all cursor-pointer touch-press ${
+                                    className={`h-[46px] px-2.5 rounded-2xl border-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer touch-press ${
                                       isSel
-                                        ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-2 border-slate-950 dark:border-white shadow-xs'
-                                        : 'bg-white/60 dark:bg-white/[0.04] border border-slate-900/[0.08] dark:border-white/[0.08] text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
+                                        ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-xs'
+                                        : 'bg-white/60 dark:bg-white/[0.04] border-slate-900/[0.08] dark:border-white/[0.08] text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
                                     }`}
                                   >
-                                    <div className="w-7 h-7 aspect-square rounded-lg bg-white p-1 flex items-center justify-center shrink-0 border border-slate-200/70">
-                                      {logoUrl && (
-                                        <img
-                                          src={logoUrl}
-                                          alt={preset.name}
-                                          loading="eager"
-                                          decoding="sync"
-                                          className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                          draggable={false}
-                                        />
-                                      )}
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <div className="w-7 h-7 aspect-square rounded-lg bg-white p-1 flex items-center justify-center shrink-0 border border-slate-200/70">
+                                        {logoUrl && (
+                                          <img
+                                            src={logoUrl}
+                                            alt={preset.name}
+                                            loading="eager"
+                                            decoding="sync"
+                                            className="max-w-full max-h-full w-auto h-auto object-contain block"
+                                            draggable={false}
+                                          />
+                                        )}
+                                      </div>
+                                      <span className="text-xs font-bold truncate">{preset.name}</span>
                                     </div>
-                                    <span className="text-xs font-bold truncate">{preset.name}</span>
+                                    {isSel && <Check className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />}
                                   </button>
                                 );
                               })}
@@ -934,27 +1224,30 @@ export default function PaymentStashModal({
                                   triggerHaptic('tick');
                                   setMfsProvider('other');
                                 }}
-                                className={`col-span-2 sm:col-span-3 p-2.5 rounded-2xl flex items-center justify-center gap-2 transition-all cursor-pointer touch-press ${
+                                className={`col-span-2 sm:col-span-3 h-[46px] px-3 rounded-2xl border-2 flex items-center justify-between gap-2 transition-colors cursor-pointer touch-press ${
                                   mfsProvider === 'other'
-                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-2 border-slate-950 dark:border-white shadow-xs'
-                                    : 'bg-white/60 dark:bg-white/[0.04] border border-dashed border-slate-400/50 dark:border-white/20 text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
+                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-xs'
+                                    : 'bg-white/60 dark:bg-white/[0.04] border-dashed border-slate-400/50 dark:border-white/20 text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
                                 }`}
                               >
-                                <div className="w-6 h-6 aspect-square flex items-center justify-center shrink-0">
-                                  {mfsCustomLogoUrl ? (
-                                    <img
-                                      src={mfsCustomLogoUrl}
-                                      alt="Custom logo"
-                                      className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                      draggable={false}
-                                    />
-                                  ) : (
-                                    <SmartphoneNfc className="w-4 h-4 stroke-[1.5]" />
-                                  )}
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-6 h-6 aspect-square flex items-center justify-center shrink-0">
+                                    {mfsCustomLogoUrl ? (
+                                      <img
+                                        src={mfsCustomLogoUrl}
+                                        alt="Custom logo"
+                                        className="max-w-full max-h-full w-auto h-auto object-contain block"
+                                        draggable={false}
+                                      />
+                                    ) : (
+                                      <SmartphoneNfc className="w-4 h-4 stroke-[1.5]" />
+                                    )}
+                                  </div>
+                                  <span className="text-xs font-bold truncate">
+                                    {lang === 'bn' ? 'অন্যান্য সেবা' : 'Other Service'}
+                                  </span>
                                 </div>
-                                <span className="text-xs font-bold truncate">
-                                  {lang === 'bn' ? 'অন্যান্য সেবা' : 'Other Service'}
-                                </span>
+                                {mfsProvider === 'other' && <Check className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />}
                               </button>
                             </div>
 
@@ -1041,7 +1334,7 @@ export default function PaymentStashModal({
                                 </label>
                                 {mfsProvider !== 'other' && (
                                   <span
-                                    className={`font-mono text-[10.5px] font-bold ${
+                                    className={`font-mono text-[10.5px] font-medium ${
                                       digitLen === (mfsProvider === 'rocket' ? 12 : 11)
                                         ? 'text-emerald-600 dark:text-emerald-400'
                                         : 'text-slate-400'
@@ -1058,7 +1351,7 @@ export default function PaymentStashModal({
                                   onChange={(e) => setMfsNumber(cleanMfsNumberInput(e.target.value, mfsProvider))}
                                   placeholder={lang === 'bn' ? 'মোবাইল নম্বর লিখুন' : 'Enter mobile number'}
                                   maxLength={mfsProvider === 'rocket' ? 12 : undefined}
-                                  className="flex-1 min-w-0 px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl text-sm font-mono font-bold text-slate-950 dark:text-white outline-none"
+                                  className="flex-1 min-w-0 px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none"
                                   required
                                 />
                                 <button
@@ -1109,6 +1402,7 @@ export default function PaymentStashModal({
                               type="button"
                               onClick={() => {
                                 triggerHaptic('single');
+                                resetMfsForm();
                                 resetBankForm();
                                 setShowBankForm(true);
                               }}
@@ -1120,13 +1414,68 @@ export default function PaymentStashModal({
                           )}
                         </div>
 
-                        {/* Saved Bank List */}
+                        {/* Saved Bank List (Press & Hold to Reorder) */}
                         {profile.bankAccounts.length > 0 && (
-                          <div className="space-y-2">
-                            {profile.bankAccounts.map((bank) => {
+                          <div ref={bankListRef} className="relative space-y-2">
+                            {dragReorder?.kind === 'bank' && (
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-0 right-0 top-0 rounded-2xl border-2 border-dashed border-emerald-500/60 dark:border-emerald-400/60 bg-emerald-500/[0.06] dark:bg-emerald-400/[0.08] flex items-center justify-center transition-transform duration-150 ease-out"
+                                style={{
+                                  height: `${dragReorder.cardHeight}px`,
+                                  transform: `translate3d(0, ${dragReorder.slotOffsetTop}px, 0)`,
+                                }}
+                              >
+                                <span className="text-[11px] font-semibold text-emerald-700/80 dark:text-emerald-300/85">
+                                  {lang === 'bn' ? 'এখানে বসবে' : 'Drop here'}
+                                </span>
+                              </div>
+                            )}
+
+                            {profile.bankAccounts.map((bank, idx) => {
                               const bankLogo = bank.logoUrl || getBankLogoUrl(bank.bankId, bank.bankName);
+                              const isDraggingList = dragReorder?.kind === 'bank';
+                              const isDragged = isDraggingList && dragReorder.id === bank.id;
+                              let shiftY = 0;
+                              if (isDraggingList && !isDragged) {
+                                if (dragReorder.sourceIndex < idx && idx <= dragReorder.targetIndex) {
+                                  shiftY = -dragReorder.stepHeight;
+                                } else if (dragReorder.targetIndex <= idx && idx < dragReorder.sourceIndex) {
+                                  shiftY = dragReorder.stepHeight;
+                                }
+                              }
+
                               return (
-                                <div key={bank.id} className="surface-subcard border rounded-2xl p-3.5 flex items-center justify-between gap-2.5">
+                                <div
+                                  key={bank.id}
+                                  ref={(el) => {
+                                    if (el) bankCardRefs.current.set(bank.id, el);
+                                    else bankCardRefs.current.delete(bank.id);
+                                  }}
+                                  onPointerDown={(e) => startCardHoldDrag(e, 'bank', bank.id, idx)}
+                                  style={
+                                    isDragged
+                                      ? {
+                                          transform: `translate3d(0, ${dragReorder.deltaY}px, 0) scale(1.02)`,
+                                          touchAction: 'none',
+                                        }
+                                      : isDraggingList
+                                      ? {
+                                          transform: `translate3d(0, ${shiftY}px, 0)`,
+                                          transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+                                        }
+                                      : profile.bankAccounts.length > 1
+                                      ? { touchAction: 'pan-y' }
+                                      : undefined
+                                  }
+                                  className={`surface-subcard border rounded-2xl p-3.5 flex items-center justify-between gap-2.5 select-none ${
+                                    isDragged
+                                      ? 'relative z-30 shadow-xl ring-2 ring-emerald-500/45 border-emerald-500/50 cursor-grabbing pointer-events-none'
+                                      : profile.bankAccounts.length > 1
+                                      ? 'relative z-10 cursor-grab'
+                                      : 'relative z-10'
+                                  }`}
+                                >
                                   <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <div className="w-10 h-10 aspect-square flex items-center justify-center shrink-0">
                                       {bankLogo ? (
@@ -1145,7 +1494,7 @@ export default function PaymentStashModal({
                                     <div className="min-w-0">
                                       <div className="text-xs font-bold text-slate-950 dark:text-white truncate">{bank.bankName}</div>
                                       <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">{bank.accountName}</div>
-                                      <div className="font-mono text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">{bank.accountNumber}</div>
+                                      <div className="font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">{bank.accountNumber}</div>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-1 shrink-0">
@@ -1354,7 +1703,7 @@ export default function PaymentStashModal({
                                 value={accountNumber}
                                 onChange={(e) => setAccountNumber(e.target.value)}
                                 placeholder={lang === 'bn' ? 'অ্যাকাউন্ট নম্বর লিখুন' : 'Enter account number'}
-                                className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-bold text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+                                className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
                                   autoFillCue && accountNumber
                                     ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
                                     : 'border-slate-900/[0.1] dark:border-white/[0.1]'
@@ -1390,7 +1739,7 @@ export default function PaymentStashModal({
                                   value={routingNumber}
                                   onChange={(e) => setRoutingNumber(e.target.value)}
                                   placeholder={lang === 'bn' ? 'রাউটিং নম্বর লিখুন' : 'Enter routing number'}
-                                  className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-semibold text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+                                  className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
                                     autoFillCue && routingNumber
                                       ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
                                       : 'border-slate-900/[0.08] dark:border-white/[0.08]'
@@ -1424,14 +1773,14 @@ export default function PaymentStashModal({
 
                 {/* Always-Visible Bottom Section: Scan QR + Enter QR ID */}
                 <div className="px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-900/[0.06] dark:border-white/[0.06] bg-white/40 dark:bg-white/[0.02] shrink-0">
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
                         triggerHaptic('single');
                         onOpenScanner();
                       }}
-                      className="py-2.5 px-3 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press shadow-xs"
+                      className="min-h-[40px] py-2.5 px-3 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press shadow-xs"
                     >
                       <ScanLine className="w-3.5 h-3.5 stroke-[1.6]" />
                       <span>{lang === 'bn' ? 'QR স্ক্যান' : 'Scan QR'}</span>
@@ -1444,7 +1793,7 @@ export default function PaymentStashModal({
                         setEnteredQrId('');
                         setShowEnterQrIdModal(true);
                       }}
-                      className="py-2.5 px-3 rounded-2xl surface-subcard border hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press transition-colors"
+                      className="min-h-[44px] py-3 px-3 rounded-2xl surface-subcard border hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press transition-colors"
                     >
                       <AtSign className="w-3.5 h-3.5 stroke-[1.6]" />
                       <span>{lang === 'bn' ? 'QR আইডি দিন' : 'Enter QR ID'}</span>
@@ -1505,7 +1854,7 @@ export default function PaymentStashModal({
                     onChange={(e) => setEnteredQrId(e.target.value)}
                     placeholder="CT-XXXX-XXXX"
                     autoFocus
-                    className="w-full px-4 py-3 rounded-2xl bg-white/80 dark:bg-white/[0.06] border border-slate-900/[0.1] dark:border-white/[0.1] text-sm font-mono font-bold text-slate-950 dark:text-white outline-none uppercase"
+                    className="w-full px-4 py-3 rounded-2xl bg-white/80 dark:bg-white/[0.06] border border-slate-900/[0.1] dark:border-white/[0.1] text-sm font-mono font-medium text-slate-950 dark:text-white outline-none uppercase"
                   />
                   <div className="flex gap-2.5">
                     <button

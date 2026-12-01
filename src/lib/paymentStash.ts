@@ -736,7 +736,11 @@ export async function fetchPaymentStashForViewer(
       const pubSnap = await getDoc(doc(db, 'payment_stashes', ownerUid));
       if (pubSnap.exists()) {
         const data = pubSnap.data() as PaymentStashProfile;
-        return { ...data, qrId: data.qrId || getOwnerQrId(ownerUid) };
+        return {
+          ...data,
+          qrId: data.qrId || getOwnerQrId(ownerUid),
+          ownerPhotoUrl: data.ownerPhotoUrl || fallbackProfile?.ownerPhotoUrl || null,
+        };
       }
     } catch {
       // Fallback gracefully when offline or rules not yet deployed
@@ -747,7 +751,11 @@ export async function fetchPaymentStashForViewer(
         const privSnap = await getDoc(doc(db, 'users', ownerUid, 'payment_stash', 'profile'));
         if (privSnap.exists()) {
           const data = privSnap.data() as PaymentStashProfile;
-          return { ...data, qrId: data.qrId || getOwnerQrId(ownerUid) };
+          return {
+            ...data,
+            qrId: data.qrId || getOwnerQrId(ownerUid),
+            ownerPhotoUrl: data.ownerPhotoUrl || fallbackProfile?.ownerPhotoUrl || null,
+          };
         }
       } catch {
         // Ignore offline/cache error
@@ -761,6 +769,39 @@ export async function fetchPaymentStashForViewer(
   }
 
   return fallbackProfile || localCached || null;
+}
+
+export async function syncOwnerMetadataToPaymentStash(
+  ownerUid: string,
+  ownerName: string,
+  ownerPhotoUrl?: string | null
+): Promise<void> {
+  if (!ownerUid || ownerUid === 'local-guest-session') return;
+  if (auth.currentUser?.uid !== ownerUid) return;
+  const cleanName = (ownerName || '').trim();
+  const cleanPhoto = ownerPhotoUrl || null;
+  if (!cleanName && !cleanPhoto) return;
+
+  try {
+    const existing = await fetchPaymentStashForViewer(ownerUid, loadLocalPaymentStash(ownerUid));
+    if (!existing) {
+      await savePaymentStash(getDefaultPaymentStash(ownerUid, cleanName || 'ChallanTrack Owner', cleanPhoto));
+      return;
+    }
+    const needsNameUpdate = Boolean(cleanName && existing.ownerName !== cleanName);
+    const needsPhotoUpdate = Boolean(cleanPhoto && existing.ownerPhotoUrl !== cleanPhoto);
+    if (needsNameUpdate || needsPhotoUpdate) {
+      await savePaymentStash({
+        ...existing,
+        ownerUid,
+        qrId: existing.qrId || getOwnerQrId(ownerUid),
+        ownerName: cleanName || existing.ownerName,
+        ownerPhotoUrl: cleanPhoto ?? existing.ownerPhotoUrl ?? null,
+      });
+    }
+  } catch {
+    // Ignore background sync failures (offline / permissions)
+  }
 }
 
 export async function resolvePaymentDetailsByQrId(rawInput: string): Promise<ParsedQrRouteTarget | null> {
@@ -839,6 +880,7 @@ function fromBase64Url(b64u: string): string {
 interface CompactStashPayload {
   v: 1;
   n: string;
+  p?: string;
   q?: string;
   u: string;
   m?: Array<[string, string, string?]>;
@@ -846,9 +888,15 @@ interface CompactStashPayload {
 }
 
 export function encodeStashPayload(profile: PaymentStashProfile): string {
-  const compact: CompactStashPayload = {
+  const safeHttpPhoto =
+    profile.ownerPhotoUrl && /^https?:\/\//i.test(profile.ownerPhotoUrl)
+      ? profile.ownerPhotoUrl
+      : undefined;
+
+  const buildCompact = (includePhoto: boolean): CompactStashPayload => ({
     v: 1,
     n: profile.ownerName,
+    ...(includePhoto && safeHttpPhoto ? { p: safeHttpPhoto } : {}),
     q: profile.qrId || getOwnerQrId(profile.ownerUid),
     u: profile.updatedAt,
     m: profile.mfsAccounts.map((m) => {
@@ -871,8 +919,13 @@ export function encodeStashPayload(profile: PaymentStashProfile): string {
       }
       return tuple;
     }),
-  };
-  return toBase64Url(JSON.stringify(compact));
+  });
+
+  const withPhoto = toBase64Url(JSON.stringify(buildCompact(true)));
+  if (withPhoto.length <= 1350 || !safeHttpPhoto) {
+    return withPhoto;
+  }
+  return toBase64Url(JSON.stringify(buildCompact(false)));
 }
 
 export function decodeStashPayload(ownerUid: string, encoded: string): PaymentStashProfile | null {
@@ -885,6 +938,7 @@ export function decodeStashPayload(ownerUid: string, encoded: string): PaymentSt
       ownerUid,
       qrId: data.q || getOwnerQrId(ownerUid),
       ownerName: data.n || 'ChallanTrack User',
+      ownerPhotoUrl: data.p || null,
       updatedAt: data.u || new Date().toISOString(),
       mfsAccounts: Array.isArray(data.m)
         ? data.m.map((item, idx) => ({

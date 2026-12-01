@@ -25,7 +25,7 @@ import ManageTagsModal from './components/ManageTagsModal';
 import PaymentStashModal from './components/PaymentStashModal';
 import QrScannerModal from './components/QrScannerModal';
 import { PaymentStashViewerModal, StandalonePaymentStashPage } from './components/PaymentStashPublicView';
-import { ParsedQrRouteTarget, parsePaymentStashFromUrl, preloadPaymentLogos } from './lib/paymentStash';
+import { ParsedQrRouteTarget, parsePaymentStashFromUrl, preloadPaymentLogos, syncOwnerMetadataToPaymentStash } from './lib/paymentStash';
 import { preloadOperatorLogos } from './lib/phoneUtils';
 import ModalPortal from './components/ModalPortal';
 import LoadingSpinner from './components/LoadingSpinner';
@@ -1183,6 +1183,13 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
       ''
     );
   }, [user, customDisplayName]);
+
+  useEffect(() => {
+    if (!user?.uid || user.uid === 'local-guest-session') return;
+    const photo = user.photoURL || user.providerData?.find((p) => p?.photoURL)?.photoURL || null;
+    const name = resolvedUserName || user.email?.split('@')[0] || 'ChallanTrack Owner';
+    syncOwnerMetadataToPaymentStash(user.uid, name, photo);
+  }, [user?.uid, user?.photoURL, resolvedUserName]);
 
   const greetingMessage = useMemo(() => {
     const hour = new Date().getHours();

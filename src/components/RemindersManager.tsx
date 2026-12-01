@@ -13,6 +13,7 @@ import { showNotification } from '../lib/notifications';
 import { StaggerReveal } from './MotionPrimitives';
 import ModalPortal from './ModalPortal';
 import LoadingSpinner from './LoadingSpinner';
+import { useNumpadInputMode } from './CalculatorKeypad';
 import {
   NativeDatePicker,
   NativeTimePicker,
@@ -56,6 +57,7 @@ export default function RemindersManager({
 }: RemindersManagerProps) {
   const t = translations[lang];
   const { symbol: currencySymbol } = useCurrency();
+  const numpadDecimalMode = useNumpadInputMode('decimal');
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [reminderCategory, setReminderCategory] = useState<'customer' | 'emi'>('customer');
@@ -551,10 +553,16 @@ export default function RemindersManager({
                       {lang === 'bn' ? `কিস্তির পরিমাণ (${currencySymbol})` : `Installment Amount (${currencySymbol})`}
                     </label>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode={numpadDecimalMode}
+                      data-numpad="true"
                       placeholder="e.g. 5000"
                       value={emiAmount}
-                      onChange={(e) => setEmiAmount(e.target.value)}
+                      onChange={(e) => {
+                        const clean = e.target.value.replace(/[^0-9.]/g, '');
+                        const dots = clean.split('.');
+                        setEmiAmount(dots.length > 2 ? dots[0] + '.' + dots.slice(1).join('') : clean);
+                      }}
                       className={`${glassInputCls} font-mono font-bold`}
                     />
                   </div>

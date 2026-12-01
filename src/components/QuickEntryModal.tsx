@@ -14,7 +14,7 @@ import ModalPortal, { useModalScrollLock } from './ModalPortal';
 import LoadingSpinner from './LoadingSpinner';
 import { TagPickerBar, getTagDefaultDescription } from '../lib/tagSystem';
 import { useCurrency } from '../lib/currency';
-import { dismissCustomKeypad } from './CalculatorKeypad';
+import { dismissCustomKeypad, useNumpadInputMode } from './CalculatorKeypad';
 import TransactionDatePicker, { getTodayDateStr, buildTransactionDateFromStr } from './TransactionDatePicker';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -63,6 +63,8 @@ function QuickEntryModalInner({
 }: QuickEntryModalProps) {
  const t = translations[lang];
   const { symbol: currencySymbol } = useCurrency();
+  const numpadNumericMode = useNumpadInputMode('numeric');
+  const numpadDecimalMode = useNumpadInputMode('decimal');
 
   const submitBtnRef = React.useRef<HTMLButtonElement>(null);
   const formScrollRef = React.useRef<HTMLDivElement>(null);
@@ -889,7 +891,7 @@ function QuickEntryModalInner({
                         </label>
                         <input
                           type="text"
-                          inputMode="numeric"
+                          inputMode={numpadNumericMode}
                           data-numpad="true"
                           placeholder={lang === 'bn' ? '১-৩১' : '1–31'}
                           value={newBillingDay}
@@ -921,7 +923,7 @@ function QuickEntryModalInner({
                 </span>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  inputMode={numpadDecimalMode}
                   data-numpad="true"
                   placeholder="0"
                   value={amountInput}

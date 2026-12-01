@@ -45,6 +45,10 @@ export function PaymentStashReadOnlyContent({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [brokenAvatar, setBrokenAvatar] = useState(false);
 
+  useEffect(() => {
+    setBrokenAvatar(false);
+  }, [profile?.ownerPhotoUrl]);
+
   const handleCopy = async (text: string, key: string) => {
     if (!text) return;
     triggerHaptic('single');
@@ -139,7 +143,7 @@ export function PaymentStashReadOnlyContent({
           <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white truncate leading-snug">
             {profile.ownerName}
           </h2>
-          <div className="text-[11px] font-mono font-semibold text-slate-400 mt-0.5">
+          <div className="text-[11px] font-mono font-medium text-slate-400 mt-0.5">
             ID: {qrId}
           </div>
         </div>
@@ -199,7 +203,7 @@ export function PaymentStashReadOnlyContent({
                       <div className="text-xs font-bold text-slate-950 dark:text-white truncate">
                         {displayProvider}
                       </div>
-                      <div className="font-mono text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 tracking-wide mt-0.5 select-all truncate">
+                      <div className="font-mono text-sm sm:text-base font-medium text-slate-900 dark:text-slate-100 tracking-wide mt-0.5 select-all truncate">
                         {mfs.number}
                       </div>
                     </div>
@@ -289,7 +293,7 @@ export function PaymentStashReadOnlyContent({
                     <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                       {lang === 'bn' ? 'অ্যাকাউন্ট নম্বর' : 'Account Number'}
                     </div>
-                    <div className="font-mono text-sm font-bold text-slate-950 dark:text-white select-all truncate mt-0.5">
+                    <div className="font-mono text-sm font-medium text-slate-950 dark:text-white select-all truncate mt-0.5">
                       {bank.accountNumber}
                     </div>
                   </div>
@@ -313,7 +317,7 @@ export function PaymentStashReadOnlyContent({
                           <div className="text-[10px] text-slate-400 font-semibold">
                             {lang === 'bn' ? 'রাউটিং নম্বর' : 'Routing Number'}
                           </div>
-                          <div className="font-mono font-bold text-slate-800 dark:text-slate-200 truncate">
+                          <div className="font-mono font-medium text-slate-800 dark:text-slate-200 truncate">
                             {bank.routingNumber}
                           </div>
                         </div>
@@ -331,9 +335,9 @@ export function PaymentStashReadOnlyContent({
         <button
           type="button"
           onClick={onScanAnother}
-          className="w-full py-2.5 px-4 rounded-2xl surface-subcard border hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 cursor-pointer transition-colors touch-press"
+          className="w-full py-3 px-4 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors touch-press shadow-xs"
         >
-          <QrCode className="w-4 h-4 stroke-[1.4]" />
+          <QrCode className="w-4 h-4 stroke-[1.6]" />
           <span>{lang === 'bn' ? 'আরেকটি QR স্ক্যান করুন' : 'Scan Another QR'}</span>
         </button>
       )}
@@ -573,15 +577,30 @@ export function PaymentStashViewerModal({
                 </button>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5">
+              <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar p-4 sm:p-5">
                 <PaymentStashReadOnlyContent
                   profile={profile}
                   loading={loading}
                   lang={lang}
-                  onScanAnother={onScanAnother}
                   onBackToApp={onClose}
                 />
               </div>
+
+              {onScanAnother && (
+                <div className="px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-900/[0.06] dark:border-white/[0.06] bg-white/40 dark:bg-white/[0.02] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('single');
+                      onScanAnother();
+                    }}
+                    className="w-full py-3 px-4 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer touch-press shadow-xs"
+                  >
+                    <QrCode className="w-4 h-4 stroke-[1.6]" />
+                    <span>{lang === 'bn' ? 'আরেকটি QR স্ক্যান করুন' : 'Scan Another QR'}</span>
+                  </button>
+                </div>
+              )}
             </motion.div>
           </div>
         )}

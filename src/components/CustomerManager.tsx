@@ -34,7 +34,7 @@ import { TagIcon, TagPickerBar, getTagDefaultDescription, getTagMeta, isTagDisab
 import { OptimizedPhotoResult, isSupportedImageFile } from '../lib/imageOptimizer';
 import ContactPhotoCropModal from './ContactPhotoCropModal';
 import { useCurrency } from '../lib/currency';
-import { dismissCustomKeypad } from './CalculatorKeypad';
+import { dismissCustomKeypad, useNumpadInputMode } from './CalculatorKeypad';
 import TransactionDatePicker, {
   formatLocalYyyyMmDd,
   getTodayDateStr,
@@ -738,6 +738,8 @@ const CustomerManager = React.memo(function CustomerManager({
 }: CustomerManagerProps) {
  const t = translations[lang];
  const { symbol: currencySymbol } = useCurrency();
+ const numpadNumericMode = useNumpadInputMode('numeric');
+ const numpadDecimalMode = useNumpadInputMode('decimal');
  const liveTagConfig = useTagConfig();
 
  const [showExtraBalanceCards, setShowExtraBalanceCards] = useState(false);
@@ -2369,7 +2371,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
                         <div className="flex items-center gap-2 shrink-0">
                           <input
                             type="text"
-                            inputMode="numeric"
+                            inputMode={numpadNumericMode}
                             data-numpad="true"
                             placeholder={lang === 'bn' ? '১-৩১' : '1–31'}
                             value={newBillingDay}
@@ -2876,7 +2878,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
          </label>
          <input
            type="text"
-           inputMode="numeric"
+           inputMode={numpadNumericMode}
            data-numpad="true"
            placeholder={lang === 'bn' ? '১-৩১' : '1–31'}
            value={editBillingDay}
@@ -3512,7 +3514,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
  <label className={lang === 'bn' ? 'text-xs font-bold text-slate-500 dark:text-slate-400 tracking-normal' : 'micro-mono-label text-slate-500 dark:text-slate-400 font-bold'}>{t.amount} ({currencySymbol}) *</label>
  <input
  type="text"
- inputMode="decimal"
+ inputMode={numpadDecimalMode}
  data-numpad="true"
  placeholder="0"
  value={actionAmount}
@@ -4477,7 +4479,7 @@ const [editingTx, setEditingTx] = useState<Transaction | null>(null);
             <input
               id="edit-tx-amount-input"
               type="text"
-              inputMode="decimal"
+              inputMode={numpadDecimalMode}
               data-numpad="true"
               value={editTxAmount}
               onChange={(e) => {

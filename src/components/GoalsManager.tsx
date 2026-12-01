@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { StaggerReveal, SpotlightCard, CircularGauge } from './MotionPrimitives';
 import ModalPortal, { useModalScrollLock } from './ModalPortal';
 import LoadingSpinner from './LoadingSpinner';
+import { useNumpadInputMode } from './CalculatorKeypad';
 import {
   NativeTimePicker,
   NativeOptionPicker,
@@ -93,6 +94,8 @@ export default function GoalsManager({
 }: GoalsManagerProps) {
   const t = translations[lang];
   const { symbol: currencySymbol } = useCurrency();
+  const numpadDecimalMode = useNumpadInputMode('decimal');
+  const numpadNumericMode = useNumpadInputMode('numeric');
 
   const pendingHistoryPopsRef = useRef<number>(0);
 
@@ -1343,7 +1346,7 @@ export default function GoalsManager({
                       type="text"
                       disabled={goalType === 'savings' && isOpenEndedSavings}
                       required={!(goalType === 'savings' && isOpenEndedSavings)}
-                      inputMode="decimal"
+                      inputMode={numpadDecimalMode}
                       data-numpad={goalType === 'savings' && isOpenEndedSavings ? 'false' : 'true'}
                       placeholder={goalType === 'savings' && isOpenEndedSavings ? (lang === 'bn' ? 'প্রযোজ্য নয়' : 'No limit') : '0'}
                       value={goalType === 'savings' && isOpenEndedSavings ? '' : targetAmount}
@@ -1437,7 +1440,7 @@ export default function GoalsManager({
                           </span>
                           <input
                             type="text"
-                            inputMode="numeric"
+                            inputMode={numpadNumericMode}
                             data-numpad="true"
                             data-integer-only="true"
                             value={tenure}
@@ -1522,7 +1525,7 @@ export default function GoalsManager({
                             <Percent className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 stroke-[1.25]" />
                             <input
                               type="text"
-                              inputMode="decimal"
+                              inputMode={numpadDecimalMode}
                               data-numpad="true"
                               value={interestRate}
                               onChange={(e) => {
@@ -1589,7 +1592,7 @@ export default function GoalsManager({
                         </span>
                         <input
                           type="text"
-                          inputMode="decimal"
+                          inputMode={numpadDecimalMode}
                           data-numpad="true"
                           placeholder="0"
                           value={installmentAmount}
@@ -2127,7 +2130,7 @@ export default function GoalsManager({
                             type="text"
                             required
                             autoFocus
-                            inputMode="decimal"
+                            inputMode={numpadDecimalMode}
                             data-numpad="true"
                             placeholder="0"
                             value={installmentInput}
@@ -2772,7 +2775,7 @@ export default function GoalsManager({
                 </label>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  inputMode={numpadDecimalMode}
                   data-numpad="true"
                   required
                   value={editContribAmount}
