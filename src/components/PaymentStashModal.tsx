@@ -285,6 +285,7 @@ export default function PaymentStashModal({
     id: string,
     index: number
   ) => {
+    if (showMfsForm || showBankForm) return;
     if (e.button !== 0) return;
     if ((e.target as HTMLElement | null)?.closest('button')) return;
 
@@ -350,6 +351,18 @@ export default function PaymentStashModal({
       });
     }, 240);
   };
+
+  // Cancel any active or pending reorder drag when any account edit/add panel opens or modal closes
+  useEffect(() => {
+    if (showMfsForm || showBankForm || !isOpen) {
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      dragSessionRef.current = null;
+      setDragReorder(null);
+    }
+  }, [showMfsForm, showBankForm, isOpen]);
 
   // Always open on "My QR & Panel" whenever modal opens
   useEffect(() => {
@@ -827,6 +840,492 @@ export default function PaymentStashModal({
   };
 
   const digitLen = cleanMfsNumberInput(mfsNumber, mfsProvider).length;
+  const isReorderDisabled = showMfsForm || showBankForm;
+
+  const renderMfsForm = (attached: boolean) => (
+    <form
+      onSubmit={handleSaveMfs}
+      className={
+        attached
+          ? 'border-t border-slate-900/[0.08] dark:border-white/[0.08] bg-slate-900/[0.025] dark:bg-white/[0.025] p-4 space-y-3.5'
+          : 'surface-subcard border rounded-2xl p-4 space-y-3.5'
+      }
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-bold text-slate-950 dark:text-white">
+          {editingMfsId
+            ? lang === 'bn'
+              ? 'নম্বর আপডেট করুন'
+              : 'Edit Account'
+            : lang === 'bn'
+            ? 'নতুন মোবাইল ব্যাংকিং অ্যাকাউন্ট'
+            : 'Add Mobile Banking Account'}
+        </span>
+        <button
+          type="button"
+          onClick={resetMfsForm}
+          className="text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+        >
+          {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+        </button>
+      </div>
+
+      {/* Preset MFS Selector (bKash, Nagad, Rocket, Upay, mCash, gpay) + Other */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {MFS_PRESETS.map((preset) => {
+          const isSel = mfsProvider === preset.id;
+          const logoUrl = getMfsLogoUrl(preset.id);
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                triggerHaptic('tick');
+                setMfsProvider(preset.id);
+                setMfsCustomLogoUrl(null);
+                setMfsNumber((prev) => cleanMfsNumberInput(prev, preset.id));
+              }}
+              className={`h-[46px] px-2.5 rounded-2xl border-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer touch-press ${
+                isSel
+                  ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-xs'
+                  : 'bg-white/60 dark:bg-white/[0.04] border-slate-900/[0.08] dark:border-white/[0.08] text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 aspect-square rounded-lg bg-white p-1 flex items-center justify-center shrink-0 border border-slate-200/70">
+                  {logoUrl && (
+                    <img
+                      src={logoUrl}
+                      alt={preset.name}
+                      loading="eager"
+                      decoding="sync"
+                      className="max-w-full max-h-full w-auto h-auto object-contain block"
+                      draggable={false}
+                    />
+                  )}
+                </div>
+                <span className="text-xs font-bold truncate">{preset.name}</span>
+              </div>
+              {isSel && <Check className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('tick');
+            setMfsProvider('other');
+          }}
+          className={`col-span-2 sm:col-span-3 h-[46px] px-3 rounded-2xl border-2 flex items-center justify-between gap-2 transition-colors cursor-pointer touch-press ${
+            mfsProvider === 'other'
+              ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-xs'
+              : 'bg-white/60 dark:bg-white/[0.04] border-dashed border-slate-400/50 dark:border-white/20 text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 aspect-square flex items-center justify-center shrink-0">
+              {mfsCustomLogoUrl ? (
+                <img
+                  src={mfsCustomLogoUrl}
+                  alt="Custom logo"
+                  className="max-w-full max-h-full w-auto h-auto object-contain block"
+                  draggable={false}
+                />
+              ) : (
+                <SmartphoneNfc className="w-4 h-4 stroke-[1.5]" />
+              )}
+            </div>
+            <span className="text-xs font-bold truncate">
+              {lang === 'bn' ? 'অন্যান্য সেবা' : 'Other Service'}
+            </span>
+          </div>
+          {mfsProvider === 'other' && <Check className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />}
+        </button>
+      </div>
+
+      {/* Other Custom MFS Name & Custom Logo Upload ONLY (no icon picker) */}
+      {mfsProvider === 'other' && (
+        <div className="space-y-3 pt-1">
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+              {lang === 'bn' ? 'সেবার নাম *' : 'Service Name *'}
+            </label>
+            <input
+              type="text"
+              value={mfsCustomName}
+              onChange={(e) => setMfsCustomName(e.target.value)}
+              placeholder={lang === 'bn' ? 'সেবার নাম লিখুন' : 'Enter service name'}
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] text-sm font-semibold text-slate-950 dark:text-white outline-none"
+              required
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {mfsCustomLogoUrl && (
+                <div className="w-8 h-8 aspect-square flex items-center justify-center shrink-0">
+                  <img
+                    src={mfsCustomLogoUrl}
+                    alt="Custom logo preview"
+                    className="max-w-full max-h-full w-auto h-auto object-contain block"
+                    draggable={false}
+                  />
+                </div>
+              )}
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                {mfsCustomLogoUrl
+                  ? (lang === 'bn' ? 'কাস্টম লোগো যুক্ত আছে' : 'Custom logo uploaded')
+                  : (lang === 'bn' ? 'লোগো আপলোড (ঐচ্ছিক)' : 'Custom Logo (Optional)')}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {mfsCustomLogoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setMfsCustomLogoUrl(null)}
+                  className="text-[11px] font-semibold text-rose-500 cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সরান' : 'Remove'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => mfsLogoInputRef.current?.click()}
+                className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.08] border border-slate-900/[0.08] dark:border-white/[0.1] text-[11px] font-bold text-slate-800 dark:text-white flex items-center gap-1 cursor-pointer"
+              >
+                <ImagePlus className="w-3 h-3 stroke-[1.5]" />
+                <span>{lang === 'bn' ? 'লোগো আপলোড' : 'Upload Logo'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <input
+        ref={mfsLogoInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => handleLogoUpload(e, (url) => setMfsCustomLogoUrl(url))}
+        className="hidden"
+      />
+
+      {/* Rocket 12-Digit Input Reminder */}
+      {mfsProvider === 'rocket' && (
+        <div className="p-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/25 text-[11px] text-purple-800 dark:text-purple-200 leading-relaxed">
+          {lang === 'bn'
+            ? 'রকেট অ্যাকাউন্টের জন্য ১২ ডিজিটের নম্বর দিন (১১ ডিজিটের মোবাইল নম্বর + শেষে অতিরিক্ত ১টি রকেট ডিজিট)।'
+            : 'Please enter the full 12-digit Rocket number (your 11-digit mobile number plus the 1 extra Rocket digit).'}
+        </div>
+      )}
+
+      {/* Phone Number + Contact Picker */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+            {lang === 'bn' ? 'অ্যাকাউন্ট / মোবাইল নম্বর *' : 'Account / Mobile Number *'}
+          </label>
+          {mfsProvider !== 'other' && (
+            <span
+              className={`font-mono text-[10.5px] font-medium ${
+                digitLen === (mfsProvider === 'rocket' ? 12 : 11)
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-400'
+              }`}
+            >
+              {digitLen}/{mfsProvider === 'rocket' ? 12 : 11}
+            </span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="tel"
+            value={mfsNumber}
+            onChange={(e) => setMfsNumber(cleanMfsNumberInput(e.target.value, mfsProvider))}
+            placeholder={lang === 'bn' ? 'মোবাইল নম্বর লিখুন' : 'Enter mobile number'}
+            maxLength={mfsProvider === 'rocket' ? 12 : undefined}
+            className="flex-1 min-w-0 px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none"
+            required
+          />
+          <button
+            type="button"
+            onClick={handlePickMfsContact}
+            className="px-3.5 bg-white/60 hover:bg-white/90 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-900 dark:text-white border-2 border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 font-semibold text-xs"
+            title={lang === 'bn' ? 'কন্টাক্ট নির্বাচন করুন' : 'Pick Contact'}
+          >
+            <BookUser className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 stroke-[1.25]" />
+            <span className="hidden sm:inline">{lang === 'bn' ? 'কন্টাক্ট' : 'Contacts'}</span>
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={isSavingMfs}
+        className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press disabled:opacity-65 flex items-center justify-center gap-1.5"
+      >
+        {isSavingMfs ? (
+          <>
+            <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[1.75]" />
+            <span>{lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}</span>
+          </>
+        ) : editingMfsId ? (
+          lang === 'bn' ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes'
+        ) : (
+          lang === 'bn' ? 'অ্যাকাউন্ট যোগ করুন' : 'Save Account'
+        )}
+      </button>
+    </form>
+  );
+
+  const renderBankForm = (attached: boolean) => (
+    <form
+      onSubmit={handleSaveBank}
+      className={
+        attached
+          ? 'border-t border-slate-900/[0.08] dark:border-white/[0.08] bg-slate-900/[0.025] dark:bg-white/[0.025] p-4 space-y-3.5'
+          : 'surface-subcard border rounded-2xl p-4 space-y-3.5'
+      }
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-slate-950 dark:text-white">
+          {editingBankId
+            ? lang === 'bn'
+              ? 'ব্যাংক তথ্য আপডেট করুন'
+              : 'Edit Bank Account'
+            : lang === 'bn'
+            ? 'নতুন ব্যাংক অ্যাকাউন্ট'
+            : 'Add Bank Account'}
+        </span>
+        <button
+          type="button"
+          onClick={resetBankForm}
+          className="text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+        >
+          {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+        </button>
+      </div>
+
+      {/* Auto-Fill from Bank Text (No text preview, ClipboardPenLine icon) */}
+      <div
+        className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors duration-300 ${
+          autoFillCue
+            ? 'bg-emerald-500/[0.08] border-emerald-500/45 dark:bg-emerald-500/[0.12] dark:border-emerald-400/45'
+            : 'bg-slate-900/[0.035] dark:bg-white/[0.04] border-slate-900/[0.08] dark:border-white/[0.08]'
+        }`}
+      >
+        <span
+          className={`text-xs font-bold transition-colors duration-300 ${
+            autoFillCue
+              ? 'text-emerald-700 dark:text-emerald-300'
+              : 'text-slate-900 dark:text-white'
+          }`}
+        >
+          {lang === 'bn' ? 'টেক্সট থেকে অটো-ফিল' : 'Auto-Fill from Bank Text'}
+        </span>
+        <button
+          type="button"
+          onClick={handlePasteBankFromClipboard}
+          className={`px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-press transition-colors duration-300 ${
+            autoFillCue
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+              : 'bg-white/80 dark:bg-white/[0.08] border-slate-900/[0.08] dark:border-white/[0.1] text-slate-800 dark:text-white'
+          }`}
+        >
+          {autoFillCue ? (
+            <>
+              <Check className="w-3.5 h-3.5 stroke-[1.75] text-emerald-600 dark:text-emerald-400" />
+              <span>{lang === 'bn' ? 'পূরণ হয়েছে' : 'Filled'}</span>
+            </>
+          ) : (
+            <>
+              <ClipboardPenLine className="w-3.5 h-3.5 stroke-[1.5]" />
+              <span>{lang === 'bn' ? 'পেস্ট' : 'Paste'}</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Bank Name Picker (Mandatory) */}
+      <div className="space-y-1">
+        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+          {lang === 'bn' ? 'ব্যাংকের নাম *' : 'Bank Name *'}
+        </label>
+        <NativeBankPicker
+          bankId={bankId}
+          bankName={bankName}
+          onChange={(id, name) => {
+            setBankId(id);
+            setBankName(name);
+            if (id !== 'custom') setBankLogoUrl(null);
+          }}
+          lang={lang}
+          title={lang === 'bn' ? 'ব্যাংক নির্বাচন করুন' : 'Select Bank'}
+          placeholder={lang === 'bn' ? 'ব্যাংক নির্বাচন করুন' : 'Select bank...'}
+        />
+      </div>
+
+      {/* Custom Bank Name & Bank Logo ONLY for "Other Bank" */}
+      {bankId === 'custom' && (
+        <>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+              {lang === 'bn' ? 'অন্যান্য ব্যাংকের নাম *' : 'Bank Name (Other) *'}
+            </label>
+            <input
+              type="text"
+              value={bankName}
+              onChange={(e) => setBankName(e.target.value)}
+              placeholder={lang === 'bn' ? 'ব্যাংকের পুরো নাম লিখুন' : 'Enter bank name'}
+              className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-bold text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+                autoFillCue && bankName
+                  ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
+                  : 'border-slate-900/[0.1] dark:border-white/[0.1]'
+              }`}
+              required
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {bankLogoUrl && (
+                <div className="w-7 h-7 aspect-square flex items-center justify-center shrink-0">
+                  <img
+                    src={bankLogoUrl}
+                    alt="Bank logo"
+                    className="max-w-full max-h-full w-auto h-auto object-contain block"
+                    draggable={false}
+                  />
+                </div>
+              )}
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                {bankLogoUrl
+                  ? (lang === 'bn' ? 'ব্যাংক লোগো যুক্ত আছে' : 'Bank logo uploaded')
+                  : (lang === 'bn' ? 'ব্যাংক লোগো (ঐচ্ছিক)' : 'Bank Logo (Optional)')}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {bankLogoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setBankLogoUrl(null)}
+                  className="text-[11px] font-semibold text-rose-500 cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সরান' : 'Remove'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => bankLogoInputRef.current?.click()}
+                className="px-2.5 py-1 rounded-full bg-white/75 dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.1] text-[11px] font-bold text-slate-800 dark:text-white flex items-center gap-1 cursor-pointer"
+              >
+                <ImagePlus className="w-3 h-3 stroke-[1.5]" />
+                <span>{lang === 'bn' ? 'লোগো আপলোড' : 'Upload Logo'}</span>
+              </button>
+            </div>
+          </div>
+          <input
+            ref={bankLogoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) => handleLogoUpload(e, (url) => setBankLogoUrl(url))}
+            className="hidden"
+          />
+        </>
+      )}
+
+      {/* Account Name (Mandatory) */}
+      <div className="space-y-1">
+        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+          {lang === 'bn' ? 'অ্যাকাউন্টের নাম *' : 'Account Name *'}
+        </label>
+        <input
+          type="text"
+          value={accountName}
+          onChange={(e) => setAccountName(e.target.value)}
+          placeholder={lang === 'bn' ? 'অ্যাকাউন্টধারীর নাম লিখুন' : 'Account holder name'}
+          className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-bold text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+            autoFillCue && accountName
+              ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
+              : 'border-slate-900/[0.1] dark:border-white/[0.1]'
+          }`}
+          required
+        />
+      </div>
+
+      {/* Account Number (Mandatory) */}
+      <div className="space-y-1">
+        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+          {lang === 'bn' ? 'অ্যাকাউন্ট নম্বর *' : 'Account Number *'}
+        </label>
+        <input
+          type="text"
+          value={accountNumber}
+          onChange={(e) => setAccountNumber(e.target.value)}
+          placeholder={lang === 'bn' ? 'অ্যাকাউন্ট নম্বর লিখুন' : 'Enter account number'}
+          className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+            autoFillCue && accountNumber
+              ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
+              : 'border-slate-900/[0.1] dark:border-white/[0.1]'
+          }`}
+          required
+        />
+      </div>
+
+      {/* Optional Branch & Routing (Same uniform text-sm font size) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="space-y-1">
+          <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+            {lang === 'bn' ? 'শাখার নাম (ঐচ্ছিক)' : 'Branch Name (Optional)'}
+          </label>
+          <input
+            type="text"
+            value={branchName}
+            onChange={(e) => setBranchName(e.target.value)}
+            placeholder={lang === 'bn' ? 'শাখার নাম লিখুন' : 'Branch name'}
+            className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+              autoFillCue && branchName
+                ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
+                : 'border-slate-900/[0.08] dark:border-white/[0.08]'
+            }`}
+          />
+        </div>
+        <div className="space-y-1">
+          <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
+            {lang === 'bn' ? 'রাউটিং নম্বর (ঐচ্ছিক)' : 'Routing Number (Optional)'}
+          </label>
+          <input
+            type="text"
+            value={routingNumber}
+            onChange={(e) => setRoutingNumber(e.target.value)}
+            placeholder={lang === 'bn' ? 'রাউটিং নম্বর লিখুন' : 'Enter routing number'}
+            className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
+              autoFillCue && routingNumber
+                ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
+                : 'border-slate-900/[0.08] dark:border-white/[0.08]'
+            }`}
+          />
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        disabled={isSavingBank}
+        className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press disabled:opacity-65 flex items-center justify-center gap-1.5"
+      >
+        {isSavingBank ? (
+          <>
+            <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[1.75]" />
+            <span>{lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}</span>
+          </>
+        ) : editingBankId ? (
+          lang === 'bn' ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes'
+        ) : (
+          lang === 'bn' ? 'ব্যাংক অ্যাকাউন্ট যোগ করুন' : 'Save Bank Account'
+        )}
+      </button>
+    </form>
+  );
 
   return (
     <>
@@ -1043,7 +1542,10 @@ export default function PaymentStashModal({
                           )}
                         </div>
 
-                        {/* Saved MFS List (Press & Hold to Reorder) */}
+                        {/* Add MFS Form (opens cleanly below section header when adding new) */}
+                        {showMfsForm && !editingMfsId && renderMfsForm(false)}
+
+                        {/* Saved MFS List (Press & Hold to Reorder, disabled while editing/adding) */}
                         {profile.mfsAccounts.length > 0 && (
                           <div ref={mfsListRef} className="relative space-y-2">
                             {dragReorder?.kind === 'mfs' && (
@@ -1066,6 +1568,7 @@ export default function PaymentStashModal({
                               const presetLogo = getMfsLogoUrl(mfs.provider);
                               const logoUrl = mfs.provider === 'other' ? (mfs.customLogoUrl || null) : presetLogo;
                               const label = preset ? preset.name : (mfs.customName || 'Mobile Banking');
+                              const isEditingThis = showMfsForm && editingMfsId === mfs.id;
                               const isDraggingList = dragReorder?.kind === 'mfs';
                               const isDragged = isDraggingList && dragReorder.id === mfs.id;
                               let shiftY = 0;
@@ -1096,293 +1599,73 @@ export default function PaymentStashModal({
                                           transform: `translate3d(0, ${shiftY}px, 0)`,
                                           transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                                         }
-                                      : profile.mfsAccounts.length > 1
+                                      : !isReorderDisabled && profile.mfsAccounts.length > 1
                                       ? { touchAction: 'pan-y' }
                                       : undefined
                                   }
-                                  className={`surface-subcard border rounded-2xl p-3 flex items-center justify-between gap-2.5 select-none ${
+                                  className={`surface-subcard border rounded-2xl overflow-hidden select-none ${
                                     isDragged
                                       ? 'relative z-30 shadow-xl ring-2 ring-emerald-500/45 border-emerald-500/50 cursor-grabbing pointer-events-none'
-                                      : profile.mfsAccounts.length > 1
+                                      : isEditingThis
+                                      ? 'relative z-10 border-slate-900/[0.14] dark:border-white/[0.16] shadow-sm'
+                                      : !isReorderDisabled && profile.mfsAccounts.length > 1
                                       ? 'relative z-10 cursor-grab'
                                       : 'relative z-10'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <div className="w-10 h-10 aspect-square flex items-center justify-center shrink-0">
-                                      {logoUrl ? (
-                                        <img
-                                          src={logoUrl}
-                                          alt={label}
-                                          loading="eager"
-                                          decoding="sync"
-                                          className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                          draggable={false}
-                                        />
-                                      ) : (
-                                        <SmartphoneNfc className="w-5 h-5 text-slate-700 dark:text-slate-200 stroke-[1.5]" />
-                                      )}
-                                    </div>
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-bold text-slate-950 dark:text-white truncate">{label}</div>
-                                      <div className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300 truncate">{mfs.number}</div>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditMfs(mfs)}
-                                      className="p-2 rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-500 hover:text-slate-950 dark:hover:text-white cursor-pointer"
-                                      title="Edit"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5 stroke-[1.5]" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        triggerHaptic('tick');
-                                        setPendingDelete({ kind: 'mfs', id: mfs.id, label: `${label} (${mfs.number})` });
-                                      }}
-                                      className="p-2 rounded-xl hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 cursor-pointer"
-                                      title="Delete"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* Add / Edit MFS Form */}
-                        {showMfsForm && (
-                          <form onSubmit={handleSaveMfs} className="surface-subcard border rounded-2xl p-4 space-y-3.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-slate-950 dark:text-white">
-                                {editingMfsId
-                                  ? lang === 'bn'
-                                    ? 'নম্বর আপডেট করুন'
-                                    : 'Edit Account'
-                                  : lang === 'bn'
-                                  ? 'নতুন মোবাইল ব্যাংকিং অ্যাকাউন্ট'
-                                  : 'Add Mobile Banking Account'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={resetMfsForm}
-                                className="text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                              >
-                                {lang === 'bn' ? 'বাতিল' : 'Cancel'}
-                              </button>
-                            </div>
-
-                            {/* Preset MFS Selector (bKash, Nagad, Rocket, Upay, mCash, gpay) + Other */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                              {MFS_PRESETS.map((preset) => {
-                                const isSel = mfsProvider === preset.id;
-                                const logoUrl = getMfsLogoUrl(preset.id);
-                                return (
-                                  <button
-                                    key={preset.id}
-                                    type="button"
-                                    onClick={() => {
-                                      triggerHaptic('tick');
-                                      setMfsProvider(preset.id);
-                                      setMfsCustomLogoUrl(null);
-                                      setMfsNumber((prev) => cleanMfsNumberInput(prev, preset.id));
-                                    }}
-                                    className={`h-[46px] px-2.5 rounded-2xl border-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer touch-press ${
-                                      isSel
-                                        ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-xs'
-                                        : 'bg-white/60 dark:bg-white/[0.04] border-slate-900/[0.08] dark:border-white/[0.08] text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
-                                    }`}
-                                  >
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <div className="w-7 h-7 aspect-square rounded-lg bg-white p-1 flex items-center justify-center shrink-0 border border-slate-200/70">
-                                        {logoUrl && (
+                                  <div className="p-3 flex items-center justify-between gap-2.5">
+                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                      <div className="w-10 h-10 aspect-square flex items-center justify-center shrink-0">
+                                        {logoUrl ? (
                                           <img
                                             src={logoUrl}
-                                            alt={preset.name}
+                                            alt={label}
                                             loading="eager"
                                             decoding="sync"
                                             className="max-w-full max-h-full w-auto h-auto object-contain block"
                                             draggable={false}
                                           />
+                                        ) : (
+                                          <SmartphoneNfc className="w-5 h-5 text-slate-700 dark:text-slate-200 stroke-[1.5]" />
                                         )}
                                       </div>
-                                      <span className="text-xs font-bold truncate">{preset.name}</span>
-                                    </div>
-                                    {isSel && <Check className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />}
-                                  </button>
-                                );
-                              })}
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic('tick');
-                                  setMfsProvider('other');
-                                }}
-                                className={`col-span-2 sm:col-span-3 h-[46px] px-3 rounded-2xl border-2 flex items-center justify-between gap-2 transition-colors cursor-pointer touch-press ${
-                                  mfsProvider === 'other'
-                                    ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950 border-slate-950 dark:border-white shadow-xs'
-                                    : 'bg-white/60 dark:bg-white/[0.04] border-dashed border-slate-400/50 dark:border-white/20 text-slate-900 dark:text-white hover:bg-white/90 dark:hover:bg-white/[0.08]'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-6 h-6 aspect-square flex items-center justify-center shrink-0">
-                                    {mfsCustomLogoUrl ? (
-                                      <img
-                                        src={mfsCustomLogoUrl}
-                                        alt="Custom logo"
-                                        className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                        draggable={false}
-                                      />
-                                    ) : (
-                                      <SmartphoneNfc className="w-4 h-4 stroke-[1.5]" />
-                                    )}
-                                  </div>
-                                  <span className="text-xs font-bold truncate">
-                                    {lang === 'bn' ? 'অন্যান্য সেবা' : 'Other Service'}
-                                  </span>
-                                </div>
-                                {mfsProvider === 'other' && <Check className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />}
-                              </button>
-                            </div>
-
-                            {/* Other Custom MFS Name & Custom Logo Upload ONLY (no icon picker) */}
-                            {mfsProvider === 'other' && (
-                              <div className="space-y-3 pt-1">
-                                <div className="space-y-1">
-                                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                                    {lang === 'bn' ? 'সেবার নাম *' : 'Service Name *'}
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={mfsCustomName}
-                                    onChange={(e) => setMfsCustomName(e.target.value)}
-                                    placeholder={lang === 'bn' ? 'সেবার নাম লিখুন' : 'Enter service name'}
-                                    className="w-full px-3.5 py-2.5 rounded-2xl bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] text-sm font-semibold text-slate-950 dark:text-white outline-none"
-                                    required
-                                  />
-                                </div>
-
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    {mfsCustomLogoUrl && (
-                                      <div className="w-8 h-8 aspect-square flex items-center justify-center shrink-0">
-                                        <img
-                                          src={mfsCustomLogoUrl}
-                                          alt="Custom logo preview"
-                                          className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                          draggable={false}
-                                        />
+                                      <div className="min-w-0">
+                                        <div className="text-xs font-bold text-slate-950 dark:text-white truncate">{label}</div>
+                                        <div className="font-mono text-xs font-medium text-slate-600 dark:text-slate-300 truncate">{mfs.number}</div>
                                       </div>
-                                    )}
-                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                                      {mfsCustomLogoUrl
-                                        ? (lang === 'bn' ? 'কাস্টম লোগো যুক্ত আছে' : 'Custom logo uploaded')
-                                        : (lang === 'bn' ? 'লোগো আপলোড (ঐচ্ছিক)' : 'Custom Logo (Optional)')}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    {mfsCustomLogoUrl && (
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
                                       <button
                                         type="button"
-                                        onClick={() => setMfsCustomLogoUrl(null)}
-                                        className="text-[11px] font-semibold text-rose-500 cursor-pointer"
+                                        onClick={() => (isEditingThis ? resetMfsForm() : openEditMfs(mfs))}
+                                        className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                          isEditingThis
+                                            ? 'bg-slate-950/10 text-slate-950 dark:bg-white/15 dark:text-white'
+                                            : 'hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-500 hover:text-slate-950 dark:hover:text-white'
+                                        }`}
+                                        title="Edit"
                                       >
-                                        {lang === 'bn' ? 'সরান' : 'Remove'}
+                                        <Pencil className="w-3.5 h-3.5 stroke-[1.5]" />
                                       </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => mfsLogoInputRef.current?.click()}
-                                      className="px-2.5 py-1 rounded-full bg-white/80 dark:bg-white/[0.08] border border-slate-900/[0.08] dark:border-white/[0.1] text-[11px] font-bold text-slate-800 dark:text-white flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <ImagePlus className="w-3 h-3 stroke-[1.5]" />
-                                      <span>{lang === 'bn' ? 'লোগো আপলোড' : 'Upload Logo'}</span>
-                                    </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          triggerHaptic('tick');
+                                          setPendingDelete({ kind: 'mfs', id: mfs.id, label: `${label} (${mfs.number})` });
+                                        }}
+                                        className="p-2 rounded-xl hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                        title="Delete"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
+                                      </button>
+                                    </div>
                                   </div>
+
+                                  {isEditingThis && renderMfsForm(true)}
                                 </div>
-                              </div>
-                            )}
-
-                            <input
-                              ref={mfsLogoInputRef}
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleLogoUpload(e, (url) => setMfsCustomLogoUrl(url))}
-                              className="hidden"
-                            />
-
-                            {/* Rocket 12-Digit Input Reminder */}
-                            {mfsProvider === 'rocket' && (
-                              <div className="p-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/25 text-[11px] text-purple-800 dark:text-purple-200 leading-relaxed">
-                                {lang === 'bn'
-                                  ? 'রকেট অ্যাকাউন্টের জন্য ১২ ডিজিটের নম্বর দিন (১১ ডিজিটের মোবাইল নম্বর + শেষে অতিরিক্ত ১টি রকেট ডিজিট)।'
-                                  : 'Please enter the full 12-digit Rocket number (your 11-digit mobile number plus the 1 extra Rocket digit).'}
-                              </div>
-                            )}
-
-                            {/* Phone Number + Contact Picker */}
-                            <div className="space-y-1">
-                              <div className="flex items-center justify-between">
-                                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                  {lang === 'bn' ? 'অ্যাকাউন্ট / মোবাইল নম্বর *' : 'Account / Mobile Number *'}
-                                </label>
-                                {mfsProvider !== 'other' && (
-                                  <span
-                                    className={`font-mono text-[10.5px] font-medium ${
-                                      digitLen === (mfsProvider === 'rocket' ? 12 : 11)
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-slate-400'
-                                    }`}
-                                  >
-                                    {digitLen}/{mfsProvider === 'rocket' ? 12 : 11}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex gap-2">
-                                <input
-                                  type="tel"
-                                  value={mfsNumber}
-                                  onChange={(e) => setMfsNumber(cleanMfsNumberInput(e.target.value, mfsProvider))}
-                                  placeholder={lang === 'bn' ? 'মোবাইল নম্বর লিখুন' : 'Enter mobile number'}
-                                  maxLength={mfsProvider === 'rocket' ? 12 : undefined}
-                                  className="flex-1 min-w-0 px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none"
-                                  required
-                                />
-                                <button
-                                  type="button"
-                                  onClick={handlePickMfsContact}
-                                  className="px-3.5 bg-white/60 hover:bg-white/90 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-slate-900 dark:text-white border-2 border-slate-900/[0.1] dark:border-white/[0.1] rounded-2xl flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 font-semibold text-xs"
-                                  title={lang === 'bn' ? 'কন্টাক্ট নির্বাচন করুন' : 'Pick Contact'}
-                                >
-                                  <BookUser className="w-3.5 h-3.5 text-slate-700 dark:text-slate-300 stroke-[1.25]" />
-                                  <span className="hidden sm:inline">{lang === 'bn' ? 'কন্টাক্ট' : 'Contacts'}</span>
-                                </button>
-                              </div>
-                            </div>
-
-                            <button
-                              type="submit"
-                              disabled={isSavingMfs}
-                              className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press disabled:opacity-65 flex items-center justify-center gap-1.5"
-                            >
-                              {isSavingMfs ? (
-                                <>
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[1.75]" />
-                                  <span>{lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}</span>
-                                </>
-                              ) : editingMfsId ? (
-                                lang === 'bn' ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes'
-                              ) : (
-                                lang === 'bn' ? 'অ্যাকাউন্ট যোগ করুন' : 'Save Account'
-                              )}
-                            </button>
-                          </form>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
 
@@ -1414,7 +1697,10 @@ export default function PaymentStashModal({
                           )}
                         </div>
 
-                        {/* Saved Bank List (Press & Hold to Reorder) */}
+                        {/* Add Bank Form (opens cleanly below section header when adding new) */}
+                        {showBankForm && !editingBankId && renderBankForm(false)}
+
+                        {/* Saved Bank List (Press & Hold to Reorder, disabled while editing/adding) */}
                         {profile.bankAccounts.length > 0 && (
                           <div ref={bankListRef} className="relative space-y-2">
                             {dragReorder?.kind === 'bank' && (
@@ -1434,6 +1720,7 @@ export default function PaymentStashModal({
 
                             {profile.bankAccounts.map((bank, idx) => {
                               const bankLogo = bank.logoUrl || getBankLogoUrl(bank.bankId, bank.bankName);
+                              const isEditingThis = showBankForm && editingBankId === bank.id;
                               const isDraggingList = dragReorder?.kind === 'bank';
                               const isDragged = isDraggingList && dragReorder.id === bank.id;
                               let shiftY = 0;
@@ -1464,307 +1751,74 @@ export default function PaymentStashModal({
                                           transform: `translate3d(0, ${shiftY}px, 0)`,
                                           transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                                         }
-                                      : profile.bankAccounts.length > 1
+                                      : !isReorderDisabled && profile.bankAccounts.length > 1
                                       ? { touchAction: 'pan-y' }
                                       : undefined
                                   }
-                                  className={`surface-subcard border rounded-2xl p-3.5 flex items-center justify-between gap-2.5 select-none ${
+                                  className={`surface-subcard border rounded-2xl overflow-hidden select-none ${
                                     isDragged
                                       ? 'relative z-30 shadow-xl ring-2 ring-emerald-500/45 border-emerald-500/50 cursor-grabbing pointer-events-none'
-                                      : profile.bankAccounts.length > 1
+                                      : isEditingThis
+                                      ? 'relative z-10 border-slate-900/[0.14] dark:border-white/[0.16] shadow-sm'
+                                      : !isReorderDisabled && profile.bankAccounts.length > 1
                                       ? 'relative z-10 cursor-grab'
                                       : 'relative z-10'
                                   }`}
                                 >
-                                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <div className="w-10 h-10 aspect-square flex items-center justify-center shrink-0">
-                                      {bankLogo ? (
-                                        <img
-                                          src={bankLogo}
-                                          alt={bank.bankName}
-                                          loading="eager"
-                                          decoding="sync"
-                                          className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                          draggable={false}
-                                        />
-                                      ) : (
-                                        <Landmark className="w-5 h-5 text-slate-700 dark:text-slate-200 stroke-[1.5]" />
-                                      )}
+                                  <div className="p-3.5 flex items-center justify-between gap-2.5">
+                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                      <div className="w-10 h-10 aspect-square flex items-center justify-center shrink-0">
+                                        {bankLogo ? (
+                                          <img
+                                            src={bankLogo}
+                                            alt={bank.bankName}
+                                            loading="eager"
+                                            decoding="sync"
+                                            className="max-w-full max-h-full w-auto h-auto object-contain block"
+                                            draggable={false}
+                                          />
+                                        ) : (
+                                          <Landmark className="w-5 h-5 text-slate-700 dark:text-slate-200 stroke-[1.5]" />
+                                        )}
+                                      </div>
+                                      <div className="min-w-0">
+                                        <div className="text-xs font-bold text-slate-950 dark:text-white truncate">{bank.bankName}</div>
+                                        <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">{bank.accountName}</div>
+                                        <div className="font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">{bank.accountNumber}</div>
+                                      </div>
                                     </div>
-                                    <div className="min-w-0">
-                                      <div className="text-xs font-bold text-slate-950 dark:text-white truncate">{bank.bankName}</div>
-                                      <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">{bank.accountName}</div>
-                                      <div className="font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">{bank.accountNumber}</div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => (isEditingThis ? resetBankForm() : openEditBank(bank))}
+                                        className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                          isEditingThis
+                                            ? 'bg-slate-950/10 text-slate-950 dark:bg-white/15 dark:text-white'
+                                            : 'hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-500 hover:text-slate-950 dark:hover:text-white'
+                                        }`}
+                                        title="Edit"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5 stroke-[1.5]" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          triggerHaptic('tick');
+                                          setPendingDelete({ kind: 'bank', id: bank.id, label: `${bank.bankName} (${bank.accountNumber})` });
+                                        }}
+                                        className="p-2 rounded-xl hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 cursor-pointer"
+                                        title="Delete"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
+                                      </button>
                                     </div>
                                   </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditBank(bank)}
-                                      className="p-2 rounded-xl hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] text-slate-500 hover:text-slate-950 dark:hover:text-white cursor-pointer"
-                                      title="Edit"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5 stroke-[1.5]" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        triggerHaptic('tick');
-                                        setPendingDelete({ kind: 'bank', id: bank.id, label: `${bank.bankName} (${bank.accountNumber})` });
-                                      }}
-                                      className="p-2 rounded-xl hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 cursor-pointer"
-                                      title="Delete"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5 stroke-[1.5]" />
-                                    </button>
-                                  </div>
+
+                                  {isEditingThis && renderBankForm(true)}
                                 </div>
                               );
                             })}
                           </div>
-                        )}
-
-                        {/* Add / Edit Bank Form */}
-                        {showBankForm && (
-                          <form onSubmit={handleSaveBank} className="surface-subcard border rounded-2xl p-4 space-y-3.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-slate-950 dark:text-white">
-                                {editingBankId
-                                  ? lang === 'bn'
-                                    ? 'ব্যাংক তথ্য আপডেট করুন'
-                                    : 'Edit Bank Account'
-                                  : lang === 'bn'
-                                  ? 'নতুন ব্যাংক অ্যাকাউন্ট'
-                                  : 'Add Bank Account'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={resetBankForm}
-                                className="text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                              >
-                                {lang === 'bn' ? 'বাতিল' : 'Cancel'}
-                              </button>
-                            </div>
-
-                            {/* Auto-Fill from Bank Text (No text preview, ClipboardPenLine icon) */}
-                            <div
-                              className={`rounded-2xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 transition-colors duration-300 ${
-                                autoFillCue
-                                  ? 'bg-emerald-500/[0.08] border-emerald-500/45 dark:bg-emerald-500/[0.12] dark:border-emerald-400/45'
-                                  : 'bg-slate-900/[0.035] dark:bg-white/[0.04] border-slate-900/[0.08] dark:border-white/[0.08]'
-                              }`}
-                            >
-                              <span
-                                className={`text-xs font-bold transition-colors duration-300 ${
-                                  autoFillCue
-                                    ? 'text-emerald-700 dark:text-emerald-300'
-                                    : 'text-slate-900 dark:text-white'
-                                }`}
-                              >
-                                {lang === 'bn' ? 'টেক্সট থেকে অটো-ফিল' : 'Auto-Fill from Bank Text'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={handlePasteBankFromClipboard}
-                                className={`px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 cursor-pointer touch-press transition-colors duration-300 ${
-                                  autoFillCue
-                                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                                    : 'bg-white/80 dark:bg-white/[0.08] border-slate-900/[0.08] dark:border-white/[0.1] text-slate-800 dark:text-white'
-                                }`}
-                              >
-                                {autoFillCue ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5 stroke-[1.75] text-emerald-600 dark:text-emerald-400" />
-                                    <span>{lang === 'bn' ? 'পূরণ হয়েছে' : 'Filled'}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ClipboardPenLine className="w-3.5 h-3.5 stroke-[1.5]" />
-                                    <span>{lang === 'bn' ? 'পেস্ট' : 'Paste'}</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-
-                            {/* Bank Name Picker (Mandatory) */}
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                                {lang === 'bn' ? 'ব্যাংকের নাম *' : 'Bank Name *'}
-                              </label>
-                              <NativeBankPicker
-                                bankId={bankId}
-                                bankName={bankName}
-                                onChange={(id, name) => {
-                                  setBankId(id);
-                                  setBankName(name);
-                                  if (id !== 'custom') setBankLogoUrl(null);
-                                }}
-                                lang={lang}
-                                title={lang === 'bn' ? 'ব্যাংক নির্বাচন করুন' : 'Select Bank'}
-                                placeholder={lang === 'bn' ? 'ব্যাংক নির্বাচন করুন' : 'Select bank...'}
-                              />
-                            </div>
-
-                            {/* Custom Bank Name & Bank Logo ONLY for "Other Bank" */}
-                            {bankId === 'custom' && (
-                              <>
-                                <div className="space-y-1">
-                                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                                    {lang === 'bn' ? 'অন্যান্য ব্যাংকের নাম *' : 'Bank Name (Other) *'}
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={bankName}
-                                    onChange={(e) => setBankName(e.target.value)}
-                                    placeholder={lang === 'bn' ? 'ব্যাংকের পুরো নাম লিখুন' : 'Enter bank name'}
-                                    className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-bold text-slate-950 dark:text-white outline-none transition-all duration-300 ${
-                                      autoFillCue && bankName
-                                        ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
-                                        : 'border-slate-900/[0.1] dark:border-white/[0.1]'
-                                    }`}
-                                    required
-                                  />
-                                </div>
-
-                                <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    {bankLogoUrl && (
-                                      <div className="w-7 h-7 aspect-square flex items-center justify-center shrink-0">
-                                        <img
-                                          src={bankLogoUrl}
-                                          alt="Bank logo"
-                                          className="max-w-full max-h-full w-auto h-auto object-contain block"
-                                          draggable={false}
-                                        />
-                                      </div>
-                                    )}
-                                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                                      {bankLogoUrl
-                                        ? (lang === 'bn' ? 'ব্যাংক লোগো যুক্ত আছে' : 'Bank logo uploaded')
-                                        : (lang === 'bn' ? 'ব্যাংক লোগো (ঐচ্ছিক)' : 'Bank Logo (Optional)')}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    {bankLogoUrl && (
-                                      <button
-                                        type="button"
-                                        onClick={() => setBankLogoUrl(null)}
-                                        className="text-[11px] font-semibold text-rose-500 cursor-pointer"
-                                      >
-                                        {lang === 'bn' ? 'সরান' : 'Remove'}
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => bankLogoInputRef.current?.click()}
-                                      className="px-2.5 py-1 rounded-full bg-white/75 dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.1] text-[11px] font-bold text-slate-800 dark:text-white flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <ImagePlus className="w-3 h-3 stroke-[1.5]" />
-                                      <span>{lang === 'bn' ? 'লোগো আপলোড' : 'Upload Logo'}</span>
-                                    </button>
-                                  </div>
-                                </div>
-                                <input
-                                  ref={bankLogoInputRef}
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => handleLogoUpload(e, (url) => setBankLogoUrl(url))}
-                                  className="hidden"
-                                />
-                              </>
-                            )}
-
-                            {/* Account Name (Mandatory) */}
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                                {lang === 'bn' ? 'অ্যাকাউন্টের নাম *' : 'Account Name *'}
-                              </label>
-                              <input
-                                type="text"
-                                value={accountName}
-                                onChange={(e) => setAccountName(e.target.value)}
-                                placeholder={lang === 'bn' ? 'অ্যাকাউন্টধারীর নাম লিখুন' : 'Account holder name'}
-                                className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-bold text-slate-950 dark:text-white outline-none transition-all duration-300 ${
-                                  autoFillCue && accountName
-                                    ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
-                                    : 'border-slate-900/[0.1] dark:border-white/[0.1]'
-                                }`}
-                                required
-                              />
-                            </div>
-
-                            {/* Account Number (Mandatory) */}
-                            <div className="space-y-1">
-                              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                                {lang === 'bn' ? 'অ্যাকাউন্ট নম্বর *' : 'Account Number *'}
-                              </label>
-                              <input
-                                type="text"
-                                value={accountNumber}
-                                onChange={(e) => setAccountNumber(e.target.value)}
-                                placeholder={lang === 'bn' ? 'অ্যাকাউন্ট নম্বর লিখুন' : 'Enter account number'}
-                                className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
-                                  autoFillCue && accountNumber
-                                    ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
-                                    : 'border-slate-900/[0.1] dark:border-white/[0.1]'
-                                }`}
-                                required
-                              />
-                            </div>
-
-                            {/* Optional Branch & Routing (Same uniform text-sm font size) */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                              <div className="space-y-1">
-                                <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
-                                  {lang === 'bn' ? 'শাখার নাম (ঐচ্ছিক)' : 'Branch Name (Optional)'}
-                                </label>
-                                <input
-                                  type="text"
-                                  value={branchName}
-                                  onChange={(e) => setBranchName(e.target.value)}
-                                  placeholder={lang === 'bn' ? 'শাখার নাম লিখুন' : 'Branch name'}
-                                  className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
-                                    autoFillCue && branchName
-                                      ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
-                                      : 'border-slate-900/[0.08] dark:border-white/[0.08]'
-                                  }`}
-                                />
-                              </div>
-                              <div className="space-y-1">
-                                <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block">
-                                  {lang === 'bn' ? 'রাউটিং নম্বর (ঐচ্ছিক)' : 'Routing Number (Optional)'}
-                                </label>
-                                <input
-                                  type="text"
-                                  value={routingNumber}
-                                  onChange={(e) => setRoutingNumber(e.target.value)}
-                                  placeholder={lang === 'bn' ? 'রাউটিং নম্বর লিখুন' : 'Enter routing number'}
-                                  className={`w-full px-3.5 py-2.5 bg-white/75 dark:bg-white/[0.05] border rounded-2xl text-sm font-mono font-medium text-slate-950 dark:text-white outline-none transition-all duration-300 ${
-                                    autoFillCue && routingNumber
-                                      ? 'border-emerald-500/50 ring-2 ring-emerald-500/15'
-                                      : 'border-slate-900/[0.08] dark:border-white/[0.08]'
-                                  }`}
-                                />
-                              </div>
-                            </div>
-
-                            <button
-                              type="submit"
-                              disabled={isSavingBank}
-                              className="w-full py-2.5 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold cursor-pointer touch-press disabled:opacity-65 flex items-center justify-center gap-1.5"
-                            >
-                              {isSavingBank ? (
-                                <>
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin stroke-[1.75]" />
-                                  <span>{lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Saving...'}</span>
-                                </>
-                              ) : editingBankId ? (
-                                lang === 'bn' ? 'পরিবর্তন সংরক্ষণ করুন' : 'Save Changes'
-                              ) : (
-                                lang === 'bn' ? 'ব্যাংক অ্যাকাউন্ট যোগ করুন' : 'Save Bank Account'
-                              )}
-                            </button>
-                          </form>
                         )}
                       </div>
                     </div>
@@ -1780,7 +1834,7 @@ export default function PaymentStashModal({
                         triggerHaptic('single');
                         onOpenScanner();
                       }}
-                      className="min-h-[40px] py-2.5 px-3 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press shadow-xs"
+                      className="min-h-[40px] py-2.5 px-3 rounded-full bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press shadow-xs"
                     >
                       <ScanLine className="w-3.5 h-3.5 stroke-[1.6]" />
                       <span>{lang === 'bn' ? 'QR স্ক্যান' : 'Scan QR'}</span>
@@ -1793,7 +1847,7 @@ export default function PaymentStashModal({
                         setEnteredQrId('');
                         setShowEnterQrIdModal(true);
                       }}
-                      className="min-h-[44px] py-3 px-3 rounded-2xl surface-subcard border hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press transition-colors"
+                      className="min-h-[44px] py-3 px-3 rounded-full surface-subcard border hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] text-slate-800 dark:text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-press transition-colors"
                     >
                       <AtSign className="w-3.5 h-3.5 stroke-[1.6]" />
                       <span>{lang === 'bn' ? 'QR আইডি দিন' : 'Enter QR ID'}</span>

@@ -661,7 +661,8 @@ const SettingsManager = React.memo(function SettingsManager({
               <img
                 src={resolvedPhotoURL}
                 alt={effectiveDisplayName}
-                decoding="async"
+                loading="eager"
+                decoding="sync"
                 referrerPolicy="no-referrer"
                 onError={() => setProfileImgError(true)}
                 className="relative z-10 w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border border-slate-900/10 dark:border-white/15 shrink-0 shadow-xs"

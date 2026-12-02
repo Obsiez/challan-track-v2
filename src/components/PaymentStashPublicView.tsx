@@ -127,6 +127,8 @@ export function PaymentStashReadOnlyContent({
           <img
             src={profile.ownerPhotoUrl}
             alt={profile.ownerName}
+            loading="eager"
+            decoding="sync"
             onError={() => setBrokenAvatar(true)}
             referrerPolicy="no-referrer"
             className="w-13 h-13 rounded-full object-cover border border-slate-900/10 dark:border-white/15 shrink-0"
@@ -212,13 +214,13 @@ export function PaymentStashReadOnlyContent({
                   <button
                     type="button"
                     onClick={() => handleCopy(mfs.number, `mfs-${mfs.id}`)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors touch-press shrink-0 border ${
+                    className={`h-8 px-3.5 rounded-full text-[11.5px] font-bold tracking-tight inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 touch-press shrink-0 border ${
                       isCopied
-                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-slate-900/[0.05] hover:bg-slate-900/[0.1] dark:bg-white/[0.07] dark:hover:bg-white/[0.13] border-slate-900/[0.08] dark:border-white/[0.08] text-slate-800 dark:text-white'
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300 shadow-[0_2px_10px_-2px_rgba(16,185,129,0.25)]'
+                        : 'bg-white/90 hover:bg-white text-slate-800 border-slate-900/[0.09] shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:bg-white/[0.09] dark:hover:bg-white/[0.15] dark:text-slate-100 dark:border-white/[0.14] dark:shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]'
                     }`}
                   >
-                    {isCopied ? <Check className="w-3.5 h-3.5 stroke-[1.75]" /> : <Copy className="w-3.5 h-3.5 stroke-[1.5]" />}
+                    {isCopied ? <Check className="w-3.5 h-3.5 stroke-[1.8]" /> : <Copy className="w-3.5 h-3.5 stroke-[1.55] opacity-80" />}
                     <span>{isCopied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
                   </button>
                 </div>
@@ -277,13 +279,13 @@ export function PaymentStashReadOnlyContent({
                     <button
                       type="button"
                       onClick={() => handleCopyAllBank(bank)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors touch-press shrink-0 border ${
+                      className={`h-8 px-3.5 rounded-full text-[11.5px] font-bold tracking-tight inline-flex items-center gap-1.5 cursor-pointer transition-all duration-200 touch-press shrink-0 border ${
                         allCopied
-                          ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-slate-900/[0.045] hover:bg-slate-900/[0.09] dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border-slate-900/[0.08] dark:border-white/[0.08] text-slate-800 dark:text-white'
+                          ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300 shadow-[0_2px_10px_-2px_rgba(16,185,129,0.25)]'
+                          : 'bg-white/90 hover:bg-white text-slate-800 border-slate-900/[0.09] shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:bg-white/[0.09] dark:hover:bg-white/[0.15] dark:text-slate-100 dark:border-white/[0.14] dark:shadow-[0_4px_12px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)]'
                       }`}
                     >
-                      {allCopied ? <Check className="w-3.5 h-3.5 stroke-[1.75]" /> : <Copy className="w-3.5 h-3.5 stroke-[1.4]" />}
+                      {allCopied ? <Check className="w-3.5 h-3.5 stroke-[1.8]" /> : <Copy className="w-3.5 h-3.5 stroke-[1.55] opacity-80" />}
                       <span>{allCopied ? (lang === 'bn' ? 'কপি হয়েছে' : 'Copied') : (lang === 'bn' ? 'কপি' : 'Copy')}</span>
                     </button>
                   </div>
@@ -335,7 +337,7 @@ export function PaymentStashReadOnlyContent({
         <button
           type="button"
           onClick={onScanAnother}
-          className="w-full py-3 px-4 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors touch-press shadow-xs"
+          className="w-full py-3 px-4 rounded-full bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors touch-press shadow-xs"
         >
           <QrCode className="w-4 h-4 stroke-[1.6]" />
           <span>{lang === 'bn' ? 'আরেকটি QR স্ক্যান করুন' : 'Scan Another QR'}</span>
@@ -594,7 +596,7 @@ export function PaymentStashViewerModal({
                       triggerHaptic('single');
                       onScanAnother();
                     }}
-                    className="w-full py-3 px-4 rounded-2xl bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer touch-press shadow-xs"
+                    className="w-full py-3 px-4 rounded-full bg-slate-950 text-white dark:bg-white dark:text-slate-950 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer touch-press shadow-xs"
                   >
                     <QrCode className="w-4 h-4 stroke-[1.6]" />
                     <span>{lang === 'bn' ? 'আরেকটি QR স্ক্যান করুন' : 'Scan Another QR'}</span>

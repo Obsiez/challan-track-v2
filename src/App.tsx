@@ -1187,6 +1187,16 @@ function AppContent({ reducedMotion }: { reducedMotion: boolean }) {
   useEffect(() => {
     if (!user?.uid || user.uid === 'local-guest-session') return;
     const photo = user.photoURL || user.providerData?.find((p) => p?.photoURL)?.photoURL || null;
+    if (photo && typeof window !== 'undefined' && typeof Image !== 'undefined') {
+      const img = new Image();
+      img.referrerPolicy = 'no-referrer';
+      img.decoding = 'sync';
+      img.src = photo;
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+      }
+      (window as any).__challanOwnerAvatarImg = img;
+    }
     const name = resolvedUserName || user.email?.split('@')[0] || 'ChallanTrack Owner';
     syncOwnerMetadataToPaymentStash(user.uid, name, photo);
   }, [user?.uid, user?.photoURL, resolvedUserName]);
